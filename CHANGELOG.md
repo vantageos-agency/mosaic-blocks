@@ -9,6 +9,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — ui-sdk behaviours: `MosaicReorderableList`, `GrilleRegistre` row selection, `@ui-sdk/core` layer styles (unreleased)
+
+Built on `@ui-sdk/core` + `@ui-sdk/react`, both `dependencies`, **pinned exact** (no `^`, no `~`) at `0.1.0-beta.24` — a pre-1.0 beta whose API can change between releases, so a bump is its own reviewed change, never a range drift.
+
+- **`MosaicReorderableList`** (root entry): a listbox whose items reorder by pointer drag AND by keyboard (Space/Enter picks up, arrows/Home/End move, Space/Enter drops, Escape cancels). `onReorder(orderedIds)` fires once per drop; the order is controlled (`items`). Roving focus gives it one Tab stop. Every word (list name, role descriptions, keyboard instructions, screen-reader messages) comes from the host through `labels` — the library ships none. Optional windowing: `virtualize={{ threshold, rowHeight, viewportHeight }}` renders only the visible rows once `items.length` exceeds `threshold` (`createVirtualizer`); `aria-setsize` / `aria-posinset` stay true to the full list. No number is hard-coded: all three are props. Under windowing a pointer drag reorders among the rendered rows; keyboard moves reach the whole list.
+- **`GrilleRegistre` row selection** (`/grid` entry), on `createSelection`: new, backward-compatible props `selectedIds?: readonly string[]` (controlled) and `onSelectionChanged?: (ids: string[]) => void`. A click selects one row, Ctrl/Cmd-click adds or removes one, Shift-click selects the range from the anchor in the grid's current sort/filter order, Ctrl/Cmd+A selects all then clears. Neither prop given: no row selection, exactly the previous behaviour. A click on a button, link or input inside a cell is left to that control.
+- **Styles**: `src/styles.css` imports `@ui-sdk/core/layer.css` (the small cascade layer the behaviours need). `@ui-sdk/core/web.css` is deliberately NOT imported: its global rules (`a { color; text-decoration }`, `color-scheme`, `[data-slot] { box-sizing }`) would restyle every host. Colours stay mosaic-tokens.
+
 ### Fixed — `check:lucide-peer` and `check:recharts-peer` work when the temp directory is on another filesystem than the pnpm store (unreleased)
 
 Both scripts copy the tree and its `node_modules` to `mktemp -d "${TMPDIR:-/tmp}/…"` and run `pnpm add` there. When that directory sits on another filesystem than the pnpm store (a tmpfs `/tmp`), pnpm picked a store next to it and refused with `ERR_PNPM_UNEXPECTED_STORE`; the output went to `/dev/null`, so the script exited 1 with no message. The store is now read from `node_modules/.modules.yaml` (the record pnpm checks) and passed as `--store-dir`; a missing record fails with exit 5 naming the file. A failing `pnpm add` now prints its full output on stderr and exits 6 naming the package spec. The version assertion, `tsc`, tests, range check and negative controls are unchanged.
