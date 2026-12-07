@@ -10,7 +10,7 @@
 
 ## 1. Hero & Positioning
 
-`@vantageos/mosaic-blocks` is the **React composed-block layer** of the VantageOS Mosaic design system. It provides 192 opinionated, fully-typed UI components that integrate natively with:
+`@vantageos/mosaic-blocks` is the **React composed-block layer** of the VantageOS Mosaic design system. It provides 193 opinionated, fully-typed UI components that integrate natively with:
 
 - **Clerk** — auth sign-in/up flows, org switcher, RBAC, webhook sync
 - **Convex** — real-time data binding ready
@@ -179,7 +179,7 @@ For OKLCH design tokens, pair with `@vantageos/mosaic-tokens` — see [Section 1
 
 ## 6. Component Catalogue Summary
 
-192 exported `Mosaic*` components across 9 sections (323 total named exports including hooks, variant helpers, and unprefixed aliases such as `Tooltip`/`Accordion`). This count is enforced by `src/__tests__/readme-matches-exports.test.ts` — it fails CI if this README drifts from the package's component entries (`src/index.ts`, plus `src/grid.ts` for the AG Grid components and `src/registre.ts` for the registry-screen blocks) again. Full reference: [docs/components-catalog.md](docs/components-catalog.md).
+193 exported `Mosaic*` components across 9 sections (324 total named exports including hooks, variant helpers, and unprefixed aliases such as `Tooltip`/`Accordion`). This count is enforced by `src/__tests__/readme-matches-exports.test.ts` — it fails CI if this README drifts from the package's component entries (`src/index.ts`, plus `src/grid.ts` for the AG Grid components and `src/registre.ts` for the registry-screen blocks) again. Full reference: [docs/components-catalog.md](docs/components-catalog.md).
 
 > There is **no "Debate" section**. No `Mosaic*` debate component (room/timer/participant) is exported by this package — despite the "absorbed from anydebate" origin story below, the debate UI was never ported. If you need debate-room UI, it does not exist here yet.
 
@@ -210,6 +210,23 @@ import { RegistreEcran, PanneauRegistreShell } from "@vantageos/mosaic-blocks/re
 ```
 
 ---
+
+## ui-sdk behaviours (reorder, selection, windowing)
+
+Some interactions are built on [`@ui-sdk/core`](https://www.npmjs.com/package/@ui-sdk/core) behaviours (`createReorder`, `createRovingFocus`, `createSelection`, `createVirtualizer`) through `@ui-sdk/react`. Both are regular `dependencies`, **pinned exact** — no `^`, no `~` — because ui-sdk is a pre-1.0 beta whose API can change between releases. Read the pinned version with `node -p "require('@vantageos/mosaic-blocks/package.json').dependencies['@ui-sdk/core']"`; a bump ships as its own change.
+
+- **`MosaicReorderableList`** — pointer drag and keyboard reorder (Space/Enter pick up and drop, arrows/Home/End move, Escape cancels), one Tab stop, `onReorder(orderedIds)` once per drop. All text comes from your `labels` (bilingual by design — pass FR or EN). Long lists: `virtualize={{ threshold, rowHeight, viewportHeight }}` renders only the rows in view once the list is longer than `threshold`.
+- **`GrilleRegistre` selection** (`@vantageos/mosaic-blocks/grid`) — pass `selectedIds` and/or `onSelectionChanged` to turn on row selection: click = one row, Ctrl/Cmd-click = add/remove, Shift-click = range, Ctrl/Cmd+A = all. Without those props the grid selects nothing, as before.
+- **Styles** — `styles.css` pulls in only `@ui-sdk/core/layer.css`. Import `@ui-sdk/core/layer.css` first in your global stylesheet if you want its layer declared before Tailwind's. `@ui-sdk/core/web.css` is not used here (it restyles links and the colour scheme globally).
+
+```tsx
+<MosaicReorderableList
+  items={tasks}                      // { id, label }[]
+  onReorder={(ids) => save(ids)}
+  labels={labels}                    // list, listRoleDescription, itemRoleDescription, instructions, message
+  virtualize={{ threshold: 200, rowHeight: 40, viewportHeight: 480 }}
+/>
+```
 
 ## 7. Auth Integration
 
@@ -493,7 +510,7 @@ This package follows [Semantic Versioning](https://semver.org/). While in alpha 
 
 | Version | Status | Notes |
 |---|---|---|
-| `0.5.17-alpha` | Current | 192 exported `Mosaic*` components — adds `MosaicResizableSplitPane` (presentational resizable two-pane content layout: drag or arrow-key resize, host-controlled width and collapsed state; forms a pair with `MosaicPdfViewer` for side-by-side document preview + edit panel) — superseded row below kept for history |
+| `0.5.17-alpha` | Current | 193 exported `Mosaic*` components — adds `MosaicResizableSplitPane` (presentational resizable two-pane content layout: drag or arrow-key resize, host-controlled width and collapsed state; forms a pair with `MosaicPdfViewer` for side-by-side document preview + edit panel) — superseded row below kept for history |
 | `0.5.16-alpha` | Historical | 136 exported `Mosaic*` components — adds `MosaicPdfViewer` (presentational inline PDF preview via the browser's native PDF renderer: host-controlled page navigation + zoom, local loading/error status, no PDF library, no network call by the component itself) — superseded by the Current row above |
 | `0.5.15-alpha` | Historical | 135 exported `Mosaic*` components — adds `MosaicToast` + `MosaicToastProvider` (presentational ephemeral notification: 4 variants, optional `durationMs` auto-dismiss, host-controlled action node; provider positions the stack top-right/top-center/bottom-right/bottom-center) — superseded by the Current row above |
 | `0.5.14-alpha` | Historical | 133 exported `Mosaic*` components — no new component: adds `scripts/docs-counts.mjs`, a generator that derives every README.md / docs/components-catalog.md component/export count from `src/index.ts` (`pnpm docs:counts` writes, `pnpm docs:counts --check` verifies without writing, wired into CI's Gates job) — closes the class of defect where a count goes stale only AFTER two branches compose, invisible to any per-branch CI run — superseded by the Current row above |

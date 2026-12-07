@@ -1678,6 +1678,8 @@
       "description": "GrilleRegistre — the shared AG Grid of a registry screen: AG Grid Community, a stable row identity, and every column sortable, filterable (with a floating filter) and resizable.",
       "dependencies": [
         "@heroui/react",
+        "@ui-sdk/core",
+        "@ui-sdk/react",
         "ag-grid-community",
         "ag-grid-react",
         "lucide-react"
@@ -1709,6 +1711,30 @@
         },
         {
           "path": "src/components/registre/grid-theme.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/registre/selection.primitive.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "mosaic-reorderable-list",
+      "type": "registry:ui",
+      "title": "MosaicReorderableList",
+      "description": "MosaicReorderableList — a keyboard- and pointer-reorderable list, built on the ui-sdk behaviours `createReorder` + `createRovingFocus` (the primitive lives in `reorderable-list.primitive.ts`), with optional windowing for long lists (`createVirtualizer`).",
+      "dependencies": [
+        "@ui-sdk/core",
+        "@ui-sdk/react"
+      ],
+      "files": [
+        {
+          "path": "src/components/reorderable-list/MosaicReorderableList.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/reorderable-list/reorderable-list.primitive.ts",
           "type": "registry:ui"
         }
       ]
