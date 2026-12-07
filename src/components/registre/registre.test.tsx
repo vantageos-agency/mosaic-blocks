@@ -184,35 +184,38 @@ describe("GrilleRegistre — row selection on createSelection (D3)", () => {
   it("a plain click selects only that row (single)", async () => {
     const { container, onSelectionChanged } = await monter();
     fireEvent.click(cellule(container, "b"));
-    expect(onSelectionChanged).toHaveBeenLastCalledWith(["b"]);
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["b"]));
     fireEvent.click(cellule(container, "c"));
-    expect(onSelectionChanged).toHaveBeenLastCalledWith(["c"]);
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["c"]));
   });
 
   it("Ctrl-click adds and removes one row (multi)", async () => {
     const { container, onSelectionChanged } = await monter();
     fireEvent.click(cellule(container, "a"));
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["a"]));
     fireEvent.click(cellule(container, "c"), { ctrlKey: true });
-    expect(onSelectionChanged).toHaveBeenLastCalledWith(["a", "c"]);
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["a", "c"]));
     fireEvent.click(cellule(container, "a"), { ctrlKey: true });
-    expect(onSelectionChanged).toHaveBeenLastCalledWith(["c"]);
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["c"]));
   });
 
   it("Shift-click selects the range from the anchor, in the grid's row order", async () => {
     const { container, onSelectionChanged } = await monter();
     fireEvent.click(cellule(container, "a"));
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["a"]));
     fireEvent.click(cellule(container, "c"), { shiftKey: true });
-    expect(onSelectionChanged).toHaveBeenLastCalledWith(["a", "b", "c"]);
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["a", "b", "c"]));
   });
 
   it("Ctrl+A selects every row, a second Ctrl+A clears them (select-all)", async () => {
     const { container, onSelectionChanged } = await monter();
     fireEvent.click(cellule(container, "a"));
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["a"]));
     const racine = container.querySelector(".ag-root-wrapper") as HTMLElement;
     fireEvent.keyDown(racine, { key: "a", ctrlKey: true });
-    expect(onSelectionChanged).toHaveBeenLastCalledWith(["a", "b", "c", "d"]);
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["a", "b", "c", "d"]));
     fireEvent.keyDown(racine, { key: "a", ctrlKey: true });
-    expect(onSelectionChanged).toHaveBeenLastCalledWith([]);
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith([]));
   });
 
   it("selectedIds is controlled: the grid shows exactly those rows as selected", async () => {
@@ -226,14 +229,14 @@ describe("GrilleRegistre — row selection on createSelection (D3)", () => {
   });
 
   it("a controlled grid whose parent ignores the change keeps showing selectedIds", async () => {
-    const { container } = await monter({ selectedIds: ["a"] });
+    const { container, onSelectionChanged } = await monter({ selectedIds: ["a"] });
     fireEvent.click(cellule(container, "c"));
-    await waitFor(() => {
-      const choisies = Array.from(container.querySelectorAll(".ag-row-selected")).map((r) =>
-        r.getAttribute("row-id"),
-      );
-      expect(choisies).toEqual(["a"]);
-    });
+    // The click reached the host (it is asked for ["c"]), which ignores it: ["a"] stays shown.
+    await waitFor(() => expect(onSelectionChanged).toHaveBeenLastCalledWith(["c"]));
+    const choisies = Array.from(container.querySelectorAll(".ag-row-selected")).map((r) =>
+      r.getAttribute("row-id"),
+    );
+    expect(choisies).toEqual(["a"]);
   });
 
   it("without selectedIds / onSelectionChanged a click selects nothing (backward compatible)", async () => {
@@ -242,6 +245,7 @@ describe("GrilleRegistre — row selection on createSelection (D3)", () => {
     );
     await waitFor(() => expect(container.querySelector('[row-id="a"]')).not.toBeNull());
     fireEvent.click(cellule(container, "b"));
+    await new Promise((resolve) => setTimeout(resolve, 50)); // AG Grid dispatches clicks asynchronously
     expect(container.querySelectorAll(".ag-row-selected")).toHaveLength(0);
   });
 });

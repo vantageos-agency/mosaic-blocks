@@ -8,19 +8,24 @@
  * edit, a selected-row style, cell tooltips — are forwarded as optional props,
  * never wired in here.
  */
+import { usePrimitive } from "@ui-sdk/react/primitive";
 import type {
   CellClickedEvent,
   CellValueChangedEvent,
   ColDef,
+  GridApi,
   GridReadyEvent,
   GridSizeChangedEvent,
   RowClassParams,
+  RowClickedEvent,
   RowStyle,
   Theme,
 } from "ag-grid-community";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
+import * as React from "react";
 import { fitGridWidthStrategy, registreGridTheme } from "./grid-theme.js";
+import { rowSelection } from "./selection.primitive.js";
 
 // Registered on first render, not at import: a host importing the package
 // without rendering a grid gets no global AG Grid side effect.
@@ -81,7 +86,22 @@ export interface GrilleRegistreProps<T> {
    * omitted, AG Grid shows its own default text.
    */
   localeText?: Record<string, string>;
+  /**
+   * Selected row ids (controlled). Giving `selectedIds` and/or `onSelectionChanged`
+   * turns row selection on, driven by the ui-sdk `createSelection` rules: a click
+   * selects one row, Ctrl/Cmd-click adds or removes one, Shift-click selects the range
+   * from the anchor (in the grid's sorted/filtered order), Ctrl/Cmd+A selects all, then
+   * clears. With `selectedIds` the host owns the selection: the grid shows exactly these
+   * rows and a parent that ignores `onSelectionChanged` keeps its own. Omitted, the
+   * grid keeps its own selection. Neither prop: no row selection (the previous behaviour).
+   */
+  selectedIds?: readonly string[];
+  /** Fired with the next selection (row ids, in the grid's row order). */
+  onSelectionChanged?: (selectedIds: string[]) => void;
 }
+
+/** A click on one of these inside a cell belongs to that control, not to row selection. */
+const CONTROLE_INTERNE = "button, a, input, textarea, select, [role='button']";
 
 export function GrilleRegistre<T>({
   lignes,
@@ -103,11 +123,80 @@ export function GrilleRegistre<T>({
   paginationPageSize,
   paginationPageSizeSelector,
   localeText,
+  selectedIds,
+  onSelectionChanged,
 }: GrilleRegistreProps<T>) {
   ensureModules();
+  const selectionOn = selectedIds !== undefined || onSelectionChanged !== undefined;
+  const apiRef = React.useRef<GridApi<T> | null>(null);
+  const [gridVersion, setGridVersion] = React.useState(0);
+  const rowOrder = React.useCallback((): string[] => {
+    const api = apiRef.current;
+    if (!api) return lignes.map(getRowId);
+    const ids: string[] = [];
+    api.forEachNodeAfterFilterAndSort((node) => {
+      if (node.data !== undefined) ids.push(getRowId(node.data));
+    });
+    return ids;
+  }, [lignes, getRowId]);
+  const selection = usePrimitive(rowSelection, {
+    value: selectedIds === undefined ? undefined : [...selectedIds],
+    onValueChange: onSelectionChanged ? (next: string[]) => onSelectionChanged(next) : undefined,
+    order: rowOrder,
+  });
+  const current = React.useSyncExternalStore(
+    selection.instance.subscribe,
+    () => (selection.instance.get() as { value: string[] }).value,
+    () => (selection.instance.get() as { value: string[] }).value,
+  );
+
+  // Mirror the selection into AG Grid so selected rows get its own selected styling.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: gridVersion re-runs it when the grid or its rows change
+  React.useEffect(() => {
+    const api = apiRef.current;
+    if (!selectionOn || !api) return;
+    const wanted = new Set(current);
+    api.forEachNode((node) => {
+      if (node.data === undefined) return;
+      const should = wanted.has(getRowId(node.data));
+      if (node.isSelected() !== should) node.setSelected(should, false, "api");
+    });
+  }, [selectionOn, current, getRowId, gridVersion]);
+
+  const detailsOf = (event: Event | null | undefined) => ({
+    reason: "item-press" as const,
+    event: event ?? undefined,
+  });
+
+  const onRowClicked = (e: RowClickedEvent<T>) => {
+    const event = e.event as MouseEvent | null | undefined;
+    if (!selectionOn || e.data === undefined) return;
+    if ((event?.target as Element | null)?.closest?.(CONTROLE_INTERNE)) return;
+    const id = getRowId(e.data);
+    const model = (selection.api as { selection: SelectionApi }).selection;
+    if (event?.shiftKey) {
+      model.extend(id, { ...detailsOf(event), from: model.anchor() ?? id });
+    } else if (event?.ctrlKey || event?.metaKey) {
+      model.toggle(id, detailsOf(event));
+    } else {
+      model.choose(id, detailsOf(event));
+    }
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!selectionOn) return;
+    const target = event.target as Element;
+    if (target.closest?.("input, textarea, select, [contenteditable='true']")) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      const model = (selection.api as { selection: SelectionApi }).selection;
+      model.toggleAll(detailsOf(event.nativeEvent));
+    }
+  };
   // The parent sets the height unless the caller asks for autoHeight.
   return (
-    <div className="isolate h-full min-h-0 w-full">
+    // biome-ignore lint/a11y/noStaticElementInteractions: key events bubble up from the grid's focused cell
+    <div className="isolate h-full min-h-0 w-full" onKeyDown={selectionOn ? onKeyDown : undefined}>
       <AgGridReact<T>
         theme={theme}
         autoSizeStrategy={fitGridWidthStrategy}
@@ -116,7 +205,18 @@ export function GrilleRegistre<T>({
         defaultColDef={DEFAUTS}
         quickFilterText={filtreGlobal}
         getRowId={(p) => getRowId(p.data)}
-        onGridReady={onGridReady}
+        onGridReady={(e) => {
+          apiRef.current = e.api;
+          setGridVersion((v) => v + 1);
+          onGridReady?.(e);
+        }}
+        onModelUpdated={selectionOn ? () => setGridVersion((v) => v + 1) : undefined}
+        onRowClicked={selectionOn ? onRowClicked : undefined}
+        rowSelection={
+          selectionOn
+            ? { mode: "multiRow", checkboxes: false, headerCheckbox: false, enableClickSelection: false }
+            : undefined
+        }
         onCellValueChanged={onCelluleEditee}
         onCellClicked={onCellClicked}
         getRowStyle={getRowStyle}
@@ -136,4 +236,16 @@ export function GrilleRegistre<T>({
       />
     </div>
   );
+}
+
+/** The slice of `createSelection`'s model GrilleRegistre calls. */
+interface SelectionApi {
+  choose(key: string, why: { reason: "item-press"; event?: Event }): void;
+  toggle(key: string, why: { reason: "item-press"; event?: Event }): void;
+  extend(
+    key: string,
+    why: { reason: "item-press"; event?: Event; from?: string | null; additive?: boolean },
+  ): void;
+  toggleAll(why: { reason: "item-press"; event?: Event }): void;
+  anchor(): string | null;
 }
