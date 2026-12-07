@@ -1,5 +1,8 @@
 /* @vantageos/mosaic-blocks — default OKLCH token set. Import after Tailwind: @import "tailwindcss"; @import "@vantageos/mosaic-blocks/styles.css"; Override any --color-* / --* var to rebrand (Rule #2). */
 
+/* ui-sdk cascade layer (behaviours of @ui-sdk/core need it: a hidden part stays hidden). Only layer.css — never web.css, whose global rules (a, color-scheme) would restyle the host. Hosts that want the layer declared before Tailwind's own layers import "@ui-sdk/core/layer.css" first in their global stylesheet. */
+@import "@ui-sdk/core/layer.css";
+
 /* Values sourced from @vantageos/mosaic-tokens (canonical + unprefixed alias layer) — no literal duplication. See analysis/mosaic-tokens-inventory-2026-07-17.md */
 @import "@vantageos/mosaic-tokens/css";
 @import "@vantageos/mosaic-tokens/css/aliases";
