@@ -8,12 +8,12 @@
  * from the host through options.
  */
 import {
+  type ReorderDraft,
+  type ReorderMessage,
   createChange,
   createReorder,
   createRovingFocus,
   definePrimitive,
-  type ReorderDraft,
-  type ReorderMessage,
 } from "@ui-sdk/core";
 
 export interface ReorderableListOptions {
@@ -70,7 +70,7 @@ export const reorderableList = definePrimitive({
     return { roving, reorder };
   },
   slots: (slot) => ({
-    root: slot<{}, { order: string[] }>({
+    root: slot<Record<never, never>, { order: string[] }>({
       attrs: () => ({ role: "listbox" }),
       state: (state, { api }) => ({ order: api.reorder.order(state) }),
     }),
