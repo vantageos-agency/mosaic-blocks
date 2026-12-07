@@ -136,6 +136,116 @@ describe("GrilleRegistre — shared registry grid", () => {
   });
 });
 
+// ── GrilleRegistre selection (D3) — createSelection behaviours ───────────────
+
+describe("GrilleRegistre — row selection on createSelection (D3)", () => {
+  beforeAll(() => {
+    for (const prop of ["clientWidth", "offsetWidth"] as const) {
+      Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, value: 1200 });
+    }
+    for (const prop of ["clientHeight", "offsetHeight"] as const) {
+      Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, value: 600 });
+    }
+  });
+
+  interface Ligne {
+    id: string;
+    nom: string;
+  }
+  const COLS: ColDef<Ligne>[] = [{ field: "nom", headerName: "Nom" }];
+  const LIGNES: Ligne[] = [
+    { id: "a", nom: "Alpha" },
+    { id: "b", nom: "Bravo" },
+    { id: "c", nom: "Charlie" },
+    { id: "d", nom: "Delta" },
+  ];
+
+  async function monter(props: Partial<GrilleRegistreProps<Ligne>> = {}) {
+    const onSelectionChanged = vi.fn();
+    const rendu = render(
+      <GrilleRegistre<Ligne>
+        lignes={LIGNES}
+        columnDefs={COLS}
+        getRowId={(l) => l.id}
+        onSelectionChanged={onSelectionChanged}
+        {...props}
+      />,
+    );
+    await waitFor(() => expect(rendu.container.querySelector('[row-id="a"]')).not.toBeNull());
+    return { onSelectionChanged, ...rendu };
+  }
+
+  function cellule(container: HTMLElement, id: string): HTMLElement {
+    const el = container.querySelector(`[row-id="${id}"] [col-id="nom"]`);
+    if (!el) throw new Error(`cell of row ${id} not rendered`);
+    return el as HTMLElement;
+  }
+
+  it("a plain click selects only that row (single)", async () => {
+    const { container, onSelectionChanged } = await monter();
+    fireEvent.click(cellule(container, "b"));
+    expect(onSelectionChanged).toHaveBeenLastCalledWith(["b"]);
+    fireEvent.click(cellule(container, "c"));
+    expect(onSelectionChanged).toHaveBeenLastCalledWith(["c"]);
+  });
+
+  it("Ctrl-click adds and removes one row (multi)", async () => {
+    const { container, onSelectionChanged } = await monter();
+    fireEvent.click(cellule(container, "a"));
+    fireEvent.click(cellule(container, "c"), { ctrlKey: true });
+    expect(onSelectionChanged).toHaveBeenLastCalledWith(["a", "c"]);
+    fireEvent.click(cellule(container, "a"), { ctrlKey: true });
+    expect(onSelectionChanged).toHaveBeenLastCalledWith(["c"]);
+  });
+
+  it("Shift-click selects the range from the anchor, in the grid's row order", async () => {
+    const { container, onSelectionChanged } = await monter();
+    fireEvent.click(cellule(container, "a"));
+    fireEvent.click(cellule(container, "c"), { shiftKey: true });
+    expect(onSelectionChanged).toHaveBeenLastCalledWith(["a", "b", "c"]);
+  });
+
+  it("Ctrl+A selects every row, a second Ctrl+A clears them (select-all)", async () => {
+    const { container, onSelectionChanged } = await monter();
+    fireEvent.click(cellule(container, "a"));
+    const racine = container.querySelector(".ag-root-wrapper") as HTMLElement;
+    fireEvent.keyDown(racine, { key: "a", ctrlKey: true });
+    expect(onSelectionChanged).toHaveBeenLastCalledWith(["a", "b", "c", "d"]);
+    fireEvent.keyDown(racine, { key: "a", ctrlKey: true });
+    expect(onSelectionChanged).toHaveBeenLastCalledWith([]);
+  });
+
+  it("selectedIds is controlled: the grid shows exactly those rows as selected", async () => {
+    const { container } = await monter({ selectedIds: ["b", "d"] });
+    await waitFor(() => {
+      const choisies = Array.from(container.querySelectorAll(".ag-row-selected")).map((r) =>
+        r.getAttribute("row-id"),
+      );
+      expect(choisies.sort()).toEqual(["b", "d"]);
+    });
+  });
+
+  it("a controlled grid whose parent ignores the change keeps showing selectedIds", async () => {
+    const { container } = await monter({ selectedIds: ["a"] });
+    fireEvent.click(cellule(container, "c"));
+    await waitFor(() => {
+      const choisies = Array.from(container.querySelectorAll(".ag-row-selected")).map((r) =>
+        r.getAttribute("row-id"),
+      );
+      expect(choisies).toEqual(["a"]);
+    });
+  });
+
+  it("without selectedIds / onSelectionChanged a click selects nothing (backward compatible)", async () => {
+    const { container } = render(
+      <GrilleRegistre<Ligne> lignes={LIGNES} columnDefs={COLS} getRowId={(l) => l.id} />,
+    );
+    await waitFor(() => expect(container.querySelector('[row-id="a"]')).not.toBeNull());
+    fireEvent.click(cellule(container, "b"));
+    expect(container.querySelectorAll(".ag-row-selected")).toHaveLength(0);
+  });
+});
+
 // ── RegistreEcran (R-5, R-6, R-7) ────────────────────────────────────────────
 
 const ECRAN_LABELS: RegistreEcranLabels = {
