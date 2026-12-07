@@ -195,7 +195,6 @@ export function GrilleRegistre<T>({
   };
   // The parent sets the height unless the caller asks for autoHeight.
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: key events bubble up from the grid's focused cell
     <div className="isolate h-full min-h-0 w-full" onKeyDown={selectionOn ? onKeyDown : undefined}>
       <AgGridReact<T>
         theme={theme}
@@ -214,7 +213,12 @@ export function GrilleRegistre<T>({
         onRowClicked={selectionOn ? onRowClicked : undefined}
         rowSelection={
           selectionOn
-            ? { mode: "multiRow", checkboxes: false, headerCheckbox: false, enableClickSelection: false }
+            ? {
+                mode: "multiRow",
+                checkboxes: false,
+                headerCheckbox: false,
+                enableClickSelection: false,
+              }
             : undefined
         }
         onCellValueChanged={onCelluleEditee}

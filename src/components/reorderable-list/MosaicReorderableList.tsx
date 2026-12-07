@@ -20,8 +20,8 @@
  * (Home / End / arrows) reaches the whole list. `threshold`, `rowHeight` and
  * `viewportHeight` are props — this module holds no number of its own.
  */
-import { createVirtualizer, type ReorderMessage } from "@ui-sdk/core";
-import { createParts, type PartProps } from "@ui-sdk/react/primitive";
+import { type ReorderMessage, createVirtualizer } from "@ui-sdk/core";
+import { type PartProps, createParts } from "@ui-sdk/react/primitive";
 import * as React from "react";
 import { reorderableList } from "./reorderable-list.primitive.js";
 
@@ -139,7 +139,10 @@ export function MosaicReorderableList({
 
 MosaicReorderableList.displayName = "MosaicReorderableList";
 
-function renderRow(item: ReorderableItem | undefined, renderItem: MosaicReorderableListProps["renderItem"]) {
+function renderRow(
+  item: ReorderableItem | undefined,
+  renderItem: MosaicReorderableListProps["renderItem"],
+) {
   if (!item) return null;
   return renderItem ? renderItem(item) : item.label;
 }

@@ -138,7 +138,17 @@ describe("MosaicReorderableList — pointer drag (D2)", () => {
     HTMLElement.prototype.getBoundingClientRect = function rect(this: HTMLElement) {
       const index = Array.from(this.parentElement?.children ?? []).indexOf(this);
       const top = Math.max(index, 0) * 40;
-      return { x: 0, y: top, left: 0, top, right: 200, bottom: top + 40, width: 200, height: 40, toJSON() {} };
+      return {
+        x: 0,
+        y: top,
+        left: 0,
+        top,
+        right: 200,
+        bottom: top + 40,
+        width: 200,
+        height: 40,
+        toJSON() {},
+      };
     };
   });
 
@@ -179,7 +189,17 @@ describe("MosaicReorderableList — virtualization (D4)", () => {
       Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, value: VIEWPORT });
     }
     HTMLElement.prototype.getBoundingClientRect = function rect() {
-      return { x: 0, y: 0, left: 0, top: 0, right: 200, bottom: VIEWPORT, width: 200, height: VIEWPORT, toJSON() {} };
+      return {
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 200,
+        bottom: VIEWPORT,
+        width: 200,
+        height: VIEWPORT,
+        toJSON() {},
+      };
     };
   });
 
