@@ -4,7 +4,7 @@
  * The labels are test fixtures supplied by the host, exactly as a real host supplies
  * them: the library ships no words of its own.
  */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   MosaicReorderableList,
@@ -119,12 +119,16 @@ describe("MosaicReorderableList — keyboard reorder (D2)", () => {
     expect(onReorder).not.toHaveBeenCalled();
   });
 
-  it("announces each step through the host's message function", () => {
+  it("announces each step through the host's message function", async () => {
     monter();
     const first = screen.getAllByRole("option")[0] as HTMLElement;
     first.focus();
     fireEvent.keyDown(first, { key: " " });
-    expect(document.body.textContent).toContain("grab:Alpha:1/3");
+    // The SDK's live region writes the text after a short debounce.
+    await waitFor(() => {
+      const region = document.querySelector('[role="alert"][data-ui-sdk-announcer]');
+      expect(region?.textContent).toBe("grab:Alpha:1/3");
+    });
   });
 });
 
@@ -138,17 +142,23 @@ describe("MosaicReorderableList — pointer drag (D2)", () => {
     };
   });
 
-  it("dragging the first item past the second's middle emits the new order on release", () => {
+  it("dragging the first item past the second's middle emits the new order on release", async () => {
     const { onReorder } = monter();
     const first = screen.getAllByRole("option")[0] as HTMLElement;
+    const down = { clientX: 10, clientY: 10, button: 0, buttons: 1, pointerId: 1, isPrimary: true };
     act(() => {
-      fireEvent.pointerDown(first, { clientX: 10, clientY: 10, button: 0, pointerId: 1, isPrimary: true });
+      fireEvent.pointerDown(first, down);
     });
     act(() => {
-      fireEvent.pointerMove(document, { clientX: 10, clientY: 70, pointerId: 1 });
+      fireEvent.pointerMove(document, { ...down, clientY: 70 });
     });
+    // The SDK coalesces moves into one animation frame.
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(onReorder).not.toHaveBeenCalled(); // a draft until release
     act(() => {
-      fireEvent.pointerUp(document, { clientX: 10, clientY: 70, pointerId: 1 });
+      fireEvent.pointerUp(document, { ...down, clientY: 70, buttons: 0 });
     });
     expect(onReorder).toHaveBeenCalledTimes(1);
     expect(onReorder).toHaveBeenCalledWith(["b", "a", "c"]);
