@@ -146,6 +146,8 @@ describe("registry.json derivation — mosaic-grille-registre", () => {
     expect(item).toBeDefined();
     expect(item.dependencies).toEqual([
       "@heroui/react",
+      "@ui-sdk/core",
+      "@ui-sdk/react",
       "ag-grid-community",
       "ag-grid-react",
       "lucide-react",
