@@ -1218,6 +1218,15 @@ export type {
   ReviewRow,
 } from "./components/document-review/document-review-logic.js";
 
+// ── reorderable list: pointer + keyboard reorder, optional windowing (@ui-sdk/core behaviours)
+export { MosaicReorderableList } from "./components/reorderable-list/MosaicReorderableList.js";
+export type {
+  MosaicReorderableListProps,
+  ReorderableItem,
+  ReorderableListLabels,
+  ReorderableVirtualize,
+} from "./components/reorderable-list/MosaicReorderableList.js";
+
 // ── registre: the registry-screen blocks (HeroUI + lucide) are exported from
 // src/registre.ts (`@vantageos/mosaic-blocks/registre`); GrilleRegistre and its
 // theme helpers (AG Grid) from src/grid.ts (`@vantageos/mosaic-blocks/grid`).
