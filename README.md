@@ -81,7 +81,7 @@ pnpm add ag-grid-community ag-grid-react
 
 `MosaicClerkWebhookHandler` dynamically imports `svix` at runtime (not at module load) to verify Clerk webhook signatures, and throws an explicit `Error` with installation instructions if it cannot be resolved — it never silently fails.
 
-**Known gap (not fixed by this doc pass):** `svix` is currently declared as a regular `dependencies` entry in `package.json`, not a `peerDependencies`/`optionalDependencies` entry. In practice this means `svix` installs automatically for every consumer of `@vantageos/mosaic-blocks`, whether or not you use `MosaicClerkWebhookHandler` — it is not truly opt-in today. Tracked as a follow-up; do not assume you can skip installing it based on this README alone until the `package.json` classification changes.
+`svix` is an **optional peer dependency**: `package.json` declares `peerDependencies.svix: "^1.0.0"` with `peerDependenciesMeta.svix.optional: true`, and it is not in `dependencies` (its `devDependencies` entry serves this repository's own tests and is never installed for consumers). Installing `@vantageos/mosaic-blocks` does not install `svix`: install it yourself only if you use `MosaicClerkWebhookHandler`. The range stays `^1.0.0` on purpose — svix 2.x `Webhook.verify()` returns `undefined` instead of the parsed event the handler reads.
 
 ```bash
 npm install svix

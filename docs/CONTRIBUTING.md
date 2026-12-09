@@ -4,6 +4,7 @@
 
 - Node ≥ 20, `pnpm` (version pinned via `packageManager` in `package.json`).
 - `pnpm install` at the repo root installs the library workspace. The `sandbox/` app is a **standalone** Next.js project (not a workspace member) — it links the built `dist/` via a `file:..` dependency, so run `pnpm build` before `pnpm sandbox:build`.
+- The sandbox installs with `pnpm sandbox:install`, never a bare frozen install in `sandbox/`: `sandbox/pnpm-lock.yaml` also records the ROOT package's dependencies and peers (through `file:..`), which a frozen install in `sandbox/` does not compare. `pnpm sandbox:install` first runs `scripts/check-sandbox-lockfile.mjs` (pnpm re-resolves the lockfile from the current manifests; any difference fails, naming the first differing line). **Any change to the root `package.json` dependencies or peers ships with `pnpm sandbox:lock` in the same commit.**
 
 ## Workflow
 
