@@ -21,27 +21,51 @@ For auth and multi-tenant components see `docs/auth.md`.
 Full app shell with sidebar, header, breadcrumbs, and mobile drawer.
 
 ```tsx
+"use client";
 import {
   MosaicDashboardLayout,
   MosaicDeviceProvider,
+  MosaicThemeToggle,
 } from "@vantageos/mosaic-blocks";
+import { Bot, Plus, Settings } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   return (
     <MosaicDeviceProvider>
       <MosaicDashboardLayout
         title="Dashboard"
         subtitle="Welcome back"
         breadcrumbs={[{ label: "Home", href: "/" }, { label: "Agents" }]}
-        actions={<ThemeToggle />}
+        actions={
+          <MosaicThemeToggle
+            switchToLightLabel="Switch to light mode"
+            switchToDarkLabel="Switch to dark mode"
+          />
+        }
         sidebarProps={{
           navItems: [
-            { id: "agents", label: "Agents", href: "/agents", icon: <AgentIcon /> },
-            { id: "settings", label: "Settings", href: "/settings", icon: <SettingsIcon /> },
+            { id: "agents", label: "Agents", href: "/agents", icon: <Bot /> },
+            { id: "settings", label: "Settings", href: "/settings", icon: <Settings /> },
           ],
-          quickActions: [{ id: "new", label: "New Agent", icon: <PlusIcon />, onClick: openModal }],
+          quickActions: [
+            { id: "new", label: "New Agent", icon: <Plus />, onClick: () => router.push("/agents/new") },
+          ],
+          // Host-owned accessible names and headings: required, no default.
+          sidebarAriaLabel: "Sidebar",
+          mainNavAriaLabel: "Main navigation",
+          quickActionsHeading: "Quick actions",
+          recentHeading: "Recent",
+          collapseSidebarAriaLabel: "Collapse sidebar",
+          expandSidebarAriaLabel: "Expand sidebar",
         }}
+        mobileSidebarTitle="Menu"
+        headerAriaLabel="Page header"
+        openNavigationAriaLabel="Open navigation"
+        breadcrumbAriaLabel="Breadcrumb"
+        mobileSidebarCloseAriaLabel="Close navigation"
         renderLink={(href, children) => <Link href={href}>{children}</Link>}
       >
         {children}
@@ -56,17 +80,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 Dialog on desktop, bottom-sheet on mobile — one API.
 
 ```tsx
+"use client";
+import { useState } from "react";
 import { MosaicAdaptiveModal } from "@vantageos/mosaic-blocks";
 
-<MosaicAdaptiveModal
-  isOpen={open}
-  onClose={() => setOpen(false)}
-  title="Confirm action"
-  description="This cannot be undone."
->
-  <p>Are you sure?</p>
-  <button type="button" onClick={handleConfirm}>Confirm</button>
-</MosaicAdaptiveModal>
+export function ConfirmAction({ onConfirm }: { onConfirm: () => void }) {
+  const [open, setOpen] = useState(false);
+
+  const handleConfirm = () => {
+    onConfirm();
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>Delete</button>
+      <MosaicAdaptiveModal
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        title="Confirm action"
+        description="This cannot be undone."
+        closeAriaLabel="Close" // host-owned, required
+      >
+        <p>Are you sure?</p>
+        <button type="button" onClick={handleConfirm}>Confirm</button>
+      </MosaicAdaptiveModal>
+    </>
+  );
+}
 ```
 
 ### MosaicAgentComposer
@@ -74,33 +115,106 @@ import { MosaicAdaptiveModal } from "@vantageos/mosaic-blocks";
 Responsive-pair orchestrator for role+persona+framework+model assembly.
 
 ```tsx
-import { MosaicDeviceProvider, MosaicAgentComposer } from "@vantageos/mosaic-blocks";
+"use client";
+import { useState } from "react";
+import {
+  MosaicAgentComposer,
+  MosaicDeviceProvider,
+  type MosaicComposerModel,
+  type MosaicComposerModule,
+} from "@vantageos/mosaic-blocks";
 
-<MosaicDeviceProvider>
-  <MosaicAgentComposer
-    name={name}
-    customInstructions={instructions}
-    selectedRole={role}
-    selectedPersona={persona}
-    selectedFramework={framework}
-    selectedModel={model}
-    onNameChange={setName}
-    onRoleSelect={() => setRoleModalOpen(true)}
-    onPersonaSelect={() => setPersonaModalOpen(true)}
-    onFrameworkSelect={() => setFrameworkModalOpen(true)}
-    onModelSelect={() => setModelModalOpen(true)}
-    onRoleClear={() => setRole(null)}
-    onPersonaClear={() => setPersona(null)}
-    onFrameworkClear={() => setFramework(null)}
-    onModelClear={() => setModel(null)}
-    onCustomInstructionsChange={setInstructions}
-    canSave={Boolean(name && role)}
-    onSave={handleSave}
-    onCancel={handleCancel}
-    isEditMode={false}
-    formatContextWindow={(tokens) => `${tokens} context`} // host-owned unit word, required
-  />
-</MosaicDeviceProvider>
+// Every string is host-owned and required: no default, no English fallback.
+const composerLabels = {
+  labels: {
+    role: "Role",
+    persona: "Persona",
+    framework: "Framework",
+    model: "Model",
+    customInstructions: "Custom Instructions (Optional)",
+    saveLabel: "Create Agent",
+    cancelLabel: "Cancel",
+    heading: "Compose Agent",
+    subheading: "Select modules to build your custom agent",
+    headingEdit: "Edit Agent",
+    subheadingEdit: "Update your agent configuration",
+  },
+  agentNameLabel: "Agent Name",
+  agentNamePlaceholder: "Enter agent name…",
+  instructionsPlaceholder: "Add any specific instructions or behaviors…",
+  modelDescriptionLabel: "AI model that powers your agent",
+  recommendedBadgeLabel: "RECOMMENDED",
+  livePreviewHeading: "Live Preview",
+  livePreviewSubheading: "See how your agent will behave",
+  previewConfigLabel: "Your custom AI agent configuration",
+  customInstructionsPreviewLabel: "Custom Instructions",
+  selectAllModulesLabel: "Select all modules to see preview",
+  unnamedAgentLabel: "Unnamed Agent",
+  editModuleAriaLabel: (label: string) => `Edit ${label}`,
+  removeModuleAriaLabel: (label: string) => `Remove ${label}`,
+  selectModuleAriaLabel: (label: string) => `Select ${label}`,
+  changeModuleLabel: (label: string) => `Change ${label}`,
+  formatContextWindow: (tokens: number) => `${tokens.toLocaleString()} context`, // host-owned unit word
+  // Desktop variant only (module-slot sublabels)
+  roleSublabel: "Professional expertise and domain knowledge",
+  personaSublabel: "Communication style and personality traits",
+  frameworkSublabel: "Thinking approach and decision-making process",
+  // Mobile variant only
+  requiredLabel: "Required",
+  goBackAriaLabel: "Go back",
+  savingLabel: "Saving…",
+  creatingLabel: "Creating…",
+  optionalInstructionsHelp: "Optional: Add specific behaviors or constraints for your agent",
+};
+
+type ModuleSlot = "role" | "persona" | "framework";
+
+export function AgentComposerPage({
+  pickModule,
+  pickModel,
+  onSave,
+  onCancel,
+}: {
+  // Open your own pickers (e.g. MosaicSelectorModal) and report the choice.
+  pickModule: (slot: ModuleSlot, onPick: (module: MosaicComposerModule) => void) => void;
+  pickModel: (onPick: (model: MosaicComposerModel) => void) => void;
+  onSave: (agent: { agentName: string; customInstructions: string }) => void;
+  onCancel: () => void;
+}) {
+  const [agentName, setAgentName] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const [role, setRole] = useState<MosaicComposerModule>();
+  const [persona, setPersona] = useState<MosaicComposerModule>();
+  const [framework, setFramework] = useState<MosaicComposerModule>();
+  const [model, setModel] = useState<MosaicComposerModel>();
+
+  return (
+    <MosaicDeviceProvider>
+      <MosaicAgentComposer
+        agentName={agentName}
+        onAgentNameChange={setAgentName}
+        customInstructions={instructions}
+        onCustomInstructionsChange={setInstructions}
+        selectedRole={role}
+        selectedPersona={persona}
+        selectedFramework={framework}
+        selectedModel={model}
+        onSelectRole={() => pickModule("role", setRole)}
+        onSelectPersona={() => pickModule("persona", setPersona)}
+        onSelectFramework={() => pickModule("framework", setFramework)}
+        onSelectModel={() => pickModel(setModel)}
+        onRemoveRole={() => setRole(undefined)}
+        onRemovePersona={() => setPersona(undefined)}
+        onRemoveFramework={() => setFramework(undefined)}
+        canSave={Boolean(agentName && role)}
+        onSave={() => onSave({ agentName, customInstructions: instructions })}
+        onCancel={onCancel}
+        isEditMode={false}
+        {...composerLabels}
+      />
+    </MosaicDeviceProvider>
+  );
+}
 ```
 
 ### MosaicMultiTenantProvider
@@ -122,7 +236,7 @@ const resolveWorkspaceId = (orgId: string | null) => {
 export default function Providers({ children }: { children: React.ReactNode }) {
   return (
     <MosaicMultiTenantProvider
-      clerkProvider={ClerkProvider}
+      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src
       publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
       resolveWorkspaceId={resolveWorkspaceId}
     >
@@ -138,12 +252,13 @@ Action grid with 7 accent presets and custom link renderer.
 
 ```tsx
 import { MosaicQuickActionCard, type MosaicQuickAction } from "@vantageos/mosaic-blocks";
+import { Plus, Search, UserPlus } from "lucide-react";
 import Link from "next/link";
 
 const actions: MosaicQuickAction[] = [
-  { id: "new-session", title: "New Session", description: "Start a debate", icon: <PlusIcon />, href: "/sessions/new", accent: "blue" },
-  { id: "explore", title: "Explore", description: "Browse templates", icon: <SearchIcon />, href: "/templates", accent: "green" },
-  { id: "invite", title: "Invite Team", description: "Add collaborators", icon: <UserPlusIcon />, href: "/team/invite", accent: "purple" },
+  { id: "new-session", title: "New Session", description: "Start a debate", icon: <Plus />, href: "/sessions/new", accent: "blue" },
+  { id: "explore", title: "Explore", description: "Browse templates", icon: <Search />, href: "/templates", accent: "green" },
+  { id: "invite", title: "Invite Team", description: "Add collaborators", icon: <UserPlus />, href: "/team/invite", accent: "purple" },
 ];
 
 <MosaicQuickActionCard
@@ -424,8 +539,16 @@ Composed **above** `MosaicCombobox`, it does not replace it: every combobox
 prop passes through except `disabled` and `className`.
 
 ```tsx
+import { MosaicMatchInput, type MosaicComboboxItem } from "@vantageos/mosaic-blocks";
+
+const candidates: MosaicComboboxItem[] = [
+  { value: "acme", label: "Acme Corp" },
+  { value: "acme-labs", label: "Acme Labs" },
+];
+
 <MosaicMatchInput
   items={candidates}
+  emptyMessage="No match" // required, inherited from MosaicCombobox
   matchState="ambiguous"
   stateLabels={{ exact: "…", partial: "…", ambiguous: "…", none: "…" }}
   locked={false}
