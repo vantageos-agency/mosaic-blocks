@@ -58,6 +58,16 @@ jobs:
       - name: Parse guard
         run: pnpm parse-guard
 
+      # ── 8a. Docs examples typecheck ──────────────────────────────────────────
+      #    Every ```tsx fence of README.md and docs/*.md compiles against the
+      #    exported types in src/ (no prop the component lacks, no required prop
+      #    omitted). One line per fence: CHECKED or SKIPPED <reason>; fail-closed.
+      - name: Docs examples typecheck
+        run: pnpm docs:examples
+
+      - name: Probe — docs examples typecheck bites
+        run: bash scripts/tests/probe-docs-examples-typecheck.sh
+
       # ── 8b. Release artifacts guard (mosaic-blocks train TOCTOU fix) ─────────
       #    PR-ONLY. A component PR's diff must carry NEITHER the version
       #    (package.json/src/version.ts) NOR a README/catalog count claim —

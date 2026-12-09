@@ -54,7 +54,7 @@ const resolveWorkspaceId = (orgId: string | null) => {
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <MosaicMultiTenantProvider
-      clerkProvider={ClerkProvider}
+      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
       publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
       resolveWorkspaceId={resolveWorkspaceId}
     >
@@ -89,7 +89,7 @@ import { MosaicSignInLayout } from "@vantageos/mosaic-blocks";
 export default function SignInPage() {
   return (
     <MosaicSignInLayout
-      clerkSignIn={SignIn}
+      clerkSignIn={SignIn} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 SignIn (path is only allowed with routing="path"): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
       signUpUrl="/sign-up"
       afterSignInUrl="/dashboard"
       headline="Welcome back"
@@ -107,7 +107,7 @@ import { MosaicSignUpLayout } from "@vantageos/mosaic-blocks";
 export default function SignUpPage() {
   return (
     <MosaicSignUpLayout
-      clerkSignUp={SignUp}
+      clerkSignUp={SignUp} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 SignUp (path is only allowed with routing="path"): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
       signInUrl="/sign-in"
       afterSignUpUrl="/onboarding"
     />
@@ -346,15 +346,15 @@ Read the resolved workspace ID anywhere in the tree:
 "use client";
 import { useMosaicWorkspace } from "@vantageos/mosaic-blocks";
 
-function ConvexQueryWrapper() {
+function ConvexQueryWrapper({ children }: { children: (workspaceId: string) => React.ReactNode }) {
   const { workspaceId, isLoading } = useMosaicWorkspace();
 
-  if (isLoading) return <Skeleton />;
-  if (!workspaceId) return <UnauthorizedState />;
+  if (isLoading) return <p>Loading…</p>;
+  if (!workspaceId) return <p>No workspace selected.</p>;
 
-  // Use workspaceId to scope Convex queries
-  const data = useQuery(api.items.list, { workspaceId });
-  return <ItemList items={data} />;
+  // Use workspaceId to scope Convex queries in the children, e.g.
+  // useQuery(api.items.list, { workspaceId })
+  return <>{children(workspaceId)}</>;
 }
 ```
 
@@ -412,8 +412,8 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
 const isProtectedRoute = createRouteMatcher(["/dashboard(.*)", "/settings(.*)"]);
 
-export default clerkMiddleware((auth, req) => {
-  if (isProtectedRoute(req)) auth().protect();
+export default clerkMiddleware(async (auth, req) => {
+  if (isProtectedRoute(req)) await auth.protect();
 });
 
 export const config = {
@@ -426,7 +426,8 @@ For displaying member roles visually:
 ```tsx
 import { MosaicOrgRoleBadge } from "@vantageos/mosaic-blocks";
 
-<MosaicOrgRoleBadge role="admin" />   // "owner" | "admin" | "member"
+// role: "owner" | "admin" | "member"; label and description are host-owned, required
+<MosaicOrgRoleBadge role="admin" label="Admin" description="Manages members and settings" />
 ```
 
 ---
@@ -438,18 +439,25 @@ All auth components inject a pre-configured OKLCH appearance object into their r
 You can override the appearance by passing `appearance` to `MosaicMultiTenantProvider`:
 
 ```tsx
-<MosaicMultiTenantProvider
-  clerkProvider={ClerkProvider}
-  publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
-  appearance={{
-    variables: {
-      colorPrimary: "oklch(0.6 0.2 250)",
-      borderRadius: "0.75rem",
-    },
-  }}
->
-  {children}
-</MosaicMultiTenantProvider>
+import { ClerkProvider } from "@clerk/nextjs";
+import { MosaicMultiTenantProvider } from "@vantageos/mosaic-blocks";
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return (
+    <MosaicMultiTenantProvider
+      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
+      publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+      appearance={{
+        variables: {
+          colorPrimary: "oklch(0.6 0.2 250)",
+          borderRadius: "0.75rem",
+        },
+      }}
+    >
+      {children}
+    </MosaicMultiTenantProvider>
+  );
+}
 ```
 
 ---

@@ -125,7 +125,7 @@ Storybook: `Providers/MosaicDeviceProvider`
 Device-aware CSS grid that switches column count based on the current breakpoint.
 
 ```tsx
-import { MosaicDeviceProvider, MosaicAdaptiveGrid } from "@vantageos/mosaic-blocks";
+import { MosaicDeviceProvider, MosaicAdaptiveGrid, MosaicCard } from "@vantageos/mosaic-blocks";
 
 <MosaicDeviceProvider>
   <MosaicAdaptiveGrid
@@ -135,9 +135,9 @@ import { MosaicDeviceProvider, MosaicAdaptiveGrid } from "@vantageos/mosaic-bloc
     gap="gap-6"         // any Tailwind gap class, default "gap-4"
     className="my-section"
   >
-    <Card />
-    <Card />
-    <Card />
+    <MosaicCard>One</MosaicCard>
+    <MosaicCard>Two</MosaicCard>
+    <MosaicCard>Three</MosaicCard>
   </MosaicAdaptiveGrid>
 </MosaicDeviceProvider>
 ```
@@ -151,10 +151,11 @@ Storybook: `Layout/MosaicAdaptiveGrid`
 Renders a **centered dialog** on desktop and a **bottom-sheet drawer** on mobile. Single unified API — device detection is internal. No external dialog library required (uses native `<dialog>` element for a11y).
 
 ```tsx
+import { useState } from "react";
 import { MosaicAdaptiveModal } from "@vantageos/mosaic-blocks";
 
 function Example() {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = useState(false);
 
   return (
     <>
@@ -164,6 +165,7 @@ function Example() {
         onClose={() => setOpen(false)}
         title="Settings"
         description="Adjust your preferences"  // optional — a11y
+        closeAriaLabel="Close"                 // host-owned, required
       >
         <p>Modal content here</p>
       </MosaicAdaptiveModal>
@@ -172,7 +174,7 @@ function Example() {
 }
 ```
 
-Props: `isOpen`, `onClose`, `title`, `children`, `description?`, `className?`.
+Props: `isOpen`, `onClose`, `title`, `children`, `closeAriaLabel`, `description?`, `className?`.
 
 Animations: `opacity` + `transform` only (no layout property animations). Respects `prefers-reduced-motion`. Storybook: `Layout/MosaicAdaptiveModal`
 
@@ -181,17 +183,18 @@ Animations: `opacity` + `transform` only (no layout property animations). Respec
 Renders **Tabs** on desktop and a collapsible **accordion** on mobile. Accepts a step/section list with optional completion state.
 
 ```tsx
+import { useState } from "react";
 import { MosaicAdaptiveNavigation, type MosaicNavigationItem } from "@vantageos/mosaic-blocks";
 
 const steps: MosaicNavigationItem[] = [
   { id: "intro", title: "Introduction", isComplete: true },
   { id: "config", title: "Configuration", duration: 120 },
-  { id: "review", title: "Review", children: <ReviewPanel /> },
+  { id: "review", title: "Review", children: <p>Check your settings, then confirm.</p> },
 ];
 
 function Example() {
-  const [active, setActive] = React.useState("intro");
-  const [expanded, setExpanded] = React.useState<Set<string>>(new Set());
+  const [active, setActive] = useState("intro");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const toggle = (id: string) =>
     setExpanded(prev => {
@@ -208,12 +211,17 @@ function Example() {
       expandedItems={expanded}       // optional — controls accordion open state
       onToggleExpanded={toggle}      // optional
       formatDuration={(seconds) => `${seconds}s`} // host-owned unit word, required
+      // Host-owned accessible names and status words: required, no default.
+      stepNavAriaLabel="Steps"
+      tabNavAriaLabel="Sections"
+      completeStatusLabel="Complete"
+      inProgressStatusLabel="In progress"
     />
   );
 }
 ```
 
-Props: `items`, `activeItem`, `onItemChange`, `expandedItems?`, `onToggleExpanded?`, `formatDuration`, `className?`, `ref?`.
+Props: `items`, `activeItem`, `onItemChange`, `expandedItems?`, `onToggleExpanded?`, `formatDuration`, `stepNavAriaLabel`, `tabNavAriaLabel`, `completeStatusLabel`, `inProgressStatusLabel`, `className?`, `ref?`.
 
 Storybook: `Layout/MosaicAdaptiveNavigation`
 
@@ -250,44 +258,94 @@ All three are exported from `@vantageos/mosaic-blocks`.
 | `MosaicAgentList` | `MosaicAgentListDesktop` | `MosaicAgentListMobile` |
 | `MosaicMarketplaceList` | `MosaicMarketplaceListDesktop` | `MosaicMarketplaceListMobile` |
 
-Desktop and Mobile variants share an identical `*Props` interface. Mobile variants may extend the shared interface with additional props (e.g. `isLoading?: boolean` on `MosaicAgentComposerMobile`).
+Desktop and Mobile variants share a base `*Props` interface, and each variant may extend it with the props only it reads (e.g. `isLoading?` and `requiredLabel` on `MosaicAgentComposerMobile`, `roleSublabel` on `MosaicAgentComposerDesktop`). The orchestrator takes the union of both, so derive its props type from the component (`ComponentProps<typeof MosaicAgentComposer>`).
 
 See `docs/anydebate-components-map.md` §4 for the cartographic origin of this pattern.
 
 ### Example: use the orchestrator
 
 ```tsx
-import {
-  MosaicDeviceProvider,
-  MosaicAgentComposer,
-  type MosaicAgentComposerProps,
-} from "@vantageos/mosaic-blocks";
+"use client";
+import { type ComponentProps, useState } from "react";
+import { MosaicAgentComposer, MosaicDeviceProvider } from "@vantageos/mosaic-blocks";
 
-const composerProps: MosaicAgentComposerProps = {
-  name: "",
-  customInstructions: "",
-  selectedRole: null,
-  selectedPersona: null,
-  selectedFramework: null,
-  selectedModel: null,
-  onNameChange: (v) => setState(s => ({ ...s, name: v })),
-  onRoleSelect: () => setRoleModalOpen(true),
-  onPersonaSelect: () => setPersonaModalOpen(true),
-  onFrameworkSelect: () => setFrameworkModalOpen(true),
-  onModelSelect: () => setModelModalOpen(true),
-  onRoleClear: () => setState(s => ({ ...s, selectedRole: null })),
-  onPersonaClear: () => setState(s => ({ ...s, selectedPersona: null })),
-  onFrameworkClear: () => setState(s => ({ ...s, selectedFramework: null })),
-  onModelClear: () => setState(s => ({ ...s, selectedModel: null })),
-  onCustomInstructionsChange: (v) => setState(s => ({ ...s, customInstructions: v })),
-  canSave: Boolean(name && selectedRole),
-  onSave: handleSave,
-  onCancel: handleCancel,
-  isEditMode: false,
-  formatContextWindow: (tokens) => `${tokens} context`, // host-owned unit word, required
-};
+// The orchestrator's props: the shared MosaicAgentComposerProps plus each variant's extras.
+type ComposerProps = ComponentProps<typeof MosaicAgentComposer>;
 
-export function AgentBuilderPage() {
+// Every string is host-owned and required: no default, no English fallback.
+const composerLabels = {
+  labels: {
+    role: "Role",
+    persona: "Persona",
+    framework: "Framework",
+    model: "Model",
+    customInstructions: "Custom Instructions (Optional)",
+    saveLabel: "Create Agent",
+    cancelLabel: "Cancel",
+    heading: "Compose Agent",
+    subheading: "Select modules to build your custom agent",
+    headingEdit: "Edit Agent",
+    subheadingEdit: "Update your agent configuration",
+  },
+  agentNameLabel: "Agent Name",
+  agentNamePlaceholder: "Enter agent name…",
+  instructionsPlaceholder: "Add any specific instructions or behaviors…",
+  modelDescriptionLabel: "AI model that powers your agent",
+  recommendedBadgeLabel: "RECOMMENDED",
+  livePreviewHeading: "Live Preview",
+  livePreviewSubheading: "See how your agent will behave",
+  previewConfigLabel: "Your custom AI agent configuration",
+  customInstructionsPreviewLabel: "Custom Instructions",
+  selectAllModulesLabel: "Select all modules to see preview",
+  unnamedAgentLabel: "Unnamed Agent",
+  editModuleAriaLabel: (label: string) => `Edit ${label}`,
+  removeModuleAriaLabel: (label: string) => `Remove ${label}`,
+  selectModuleAriaLabel: (label: string) => `Select ${label}`,
+  changeModuleLabel: (label: string) => `Change ${label}`,
+  formatContextWindow: (tokens: number) => `${tokens.toLocaleString()} context`, // host-owned unit word
+  // Desktop variant only (module-slot sublabels)
+  roleSublabel: "Professional expertise and domain knowledge",
+  personaSublabel: "Communication style and personality traits",
+  frameworkSublabel: "Thinking approach and decision-making process",
+  // Mobile variant only
+  requiredLabel: "Required",
+  goBackAriaLabel: "Go back",
+  savingLabel: "Saving…",
+  creatingLabel: "Creating…",
+  optionalInstructionsHelp: "Optional: Add specific behaviors or constraints for your agent",
+} satisfies Partial<ComposerProps>;
+
+export function AgentBuilderPage({
+  onSave,
+  onCancel,
+}: {
+  onSave: (agentName: string, customInstructions: string) => void;
+  onCancel: () => void;
+}) {
+  const [agentName, setAgentName] = useState("");
+  const [customInstructions, setCustomInstructions] = useState("");
+
+  const composerProps: ComposerProps = {
+    agentName,
+    onAgentNameChange: setAgentName,
+    customInstructions,
+    onCustomInstructionsChange: setCustomInstructions,
+    // selectedRole / selectedPersona / selectedFramework / selectedModel come from
+    // your pickers; the slot callbacks open them.
+    onSelectRole: () => {},
+    onSelectPersona: () => {},
+    onSelectFramework: () => {},
+    onSelectModel: () => {},
+    onRemoveRole: () => {},
+    onRemovePersona: () => {},
+    onRemoveFramework: () => {},
+    canSave: agentName.trim().length > 0,
+    onSave: () => onSave(agentName, customInstructions),
+    onCancel,
+    isEditMode: false,
+    ...composerLabels,
+  };
+
   return (
     <MosaicDeviceProvider>
       <MosaicAgentComposer {...composerProps} />

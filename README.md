@@ -122,7 +122,19 @@ export default function DashboardPage() {
       sidebarProps={{
         navItems: [{ id: "home", label: "Home", href: "/", icon: null }],
         quickActions: [],
+        // Host-owned accessible names and headings: required, no default.
+        sidebarAriaLabel: "Sidebar",
+        mainNavAriaLabel: "Main navigation",
+        quickActionsHeading: "Quick actions",
+        recentHeading: "Recent",
+        collapseSidebarAriaLabel: "Collapse sidebar",
+        expandSidebarAriaLabel: "Expand sidebar",
       }}
+      mobileSidebarTitle="Menu"
+      headerAriaLabel="Page header"
+      openNavigationAriaLabel="Open navigation"
+      breadcrumbAriaLabel="Breadcrumb"
+      mobileSidebarCloseAriaLabel="Close navigation"
       renderLink={(href, children) => <Link href={href}>{children}</Link>}
     >
       <p>Hello from mosaic-blocks.</p>
@@ -170,7 +182,9 @@ Wrap your application root with `MosaicDeviceProvider` for the full adaptive sys
 import { MosaicDeviceProvider } from "@vantageos/mosaic-blocks";
 
 // Wrap once at app root — all adaptive components require this ancestor
-<MosaicDeviceProvider>{children}</MosaicDeviceProvider>
+export function Providers({ children }: { children: React.ReactNode }) {
+  return <MosaicDeviceProvider>{children}</MosaicDeviceProvider>;
+}
 ```
 
 For OKLCH design tokens, pair with `@vantageos/mosaic-tokens` — see [Section 10 — Theming](#10-theming).
@@ -220,12 +234,30 @@ Some interactions are built on [`@ui-sdk/core`](https://www.npmjs.com/package/@u
 - **Styles** — `styles.css` pulls in only `@ui-sdk/core/layer.css`. Import `@ui-sdk/core/layer.css` first in your global stylesheet if you want its layer declared before Tailwind's. `@ui-sdk/core/web.css` is not used here (it restyles links and the colour scheme globally).
 
 ```tsx
-<MosaicReorderableList
-  items={tasks}                      // { id, label }[]
-  onReorder={(ids) => save(ids)}
-  labels={labels}                    // list, listRoleDescription, itemRoleDescription, instructions, message
-  virtualize={{ threshold: 200, rowHeight: 40, viewportHeight: 480 }}
-/>
+import {
+  MosaicReorderableList,
+  type ReorderableItem,
+  type ReorderableListLabels,
+} from "@vantageos/mosaic-blocks";
+
+const labels: ReorderableListLabels = {
+  list: "Tasks",
+  listRoleDescription: "sortable list",
+  itemRoleDescription: "sortable item",
+  instructions: "Press Space to pick up, arrows to move, Space to drop, Escape to cancel.",
+  message: (m) => `${m.label}: position ${m.position} of ${m.total}`,
+};
+
+export function TaskOrder({ tasks, save }: { tasks: ReorderableItem[]; save: (ids: string[]) => void }) {
+  return (
+    <MosaicReorderableList
+      items={tasks}                      // { id, label }[]
+      onReorder={(ids) => save(ids)}
+      labels={labels}
+      virtualize={{ threshold: 200, rowHeight: 40, viewportHeight: 480 }}
+    />
+  );
+}
 ```
 
 ## 7. Auth Integration
@@ -233,17 +265,18 @@ Some interactions are built on [`@ui-sdk/core`](https://www.npmjs.com/package/@u
 mosaic-blocks includes production-ready Clerk auth components with multi-tenant support. Full guide: [docs/auth.md](docs/auth.md).
 
 ```tsx
-// app/layout.tsx — 5-line Clerk + multi-tenant setup
+// app/layout.tsx — Clerk + multi-tenant setup (the provider renders the ClerkProvider you inject)
 import { ClerkProvider } from "@clerk/nextjs";
 import { MosaicMultiTenantProvider } from "@vantageos/mosaic-blocks";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ClerkProvider>
-      <MosaicMultiTenantProvider workspaceId={process.env.WORKSPACE_ID}>
-        {children}
-      </MosaicMultiTenantProvider>
-    </ClerkProvider>
+    <MosaicMultiTenantProvider
+      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
+      publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+    >
+      {children}
+    </MosaicMultiTenantProvider>
   );
 }
 ```
@@ -270,12 +303,12 @@ Every component is built mobile-first. Full guide: [docs/mobile-first.md](docs/m
 import {
   MosaicDeviceProvider,
   MosaicAdaptiveGrid,
-  useDevice,
+  MosaicCard,
 } from "@vantageos/mosaic-blocks";
 
-function MyPage() {
-  const { isMobile } = useDevice();
-
+// useDevice() is read BELOW MosaicDeviceProvider (it throws without one);
+// MosaicAdaptiveGrid reads it for you.
+function MyPage({ items }: { items: { id: string; title: string }[] }) {
   return (
     <MosaicDeviceProvider>
       <MosaicAdaptiveGrid
@@ -283,7 +316,7 @@ function MyPage() {
         tabletColumns={2}
         desktopColumns={3}
       >
-        {items.map((item) => <Card key={item.id} {...item} />)}
+        {items.map((item) => <MosaicCard key={item.id}>{item.title}</MosaicCard>)}
       </MosaicAdaptiveGrid>
     </MosaicDeviceProvider>
   );
@@ -305,6 +338,7 @@ pnpm add @vantageos/mosaic-i18n react-i18next i18next
 ```
 
 ```tsx
+// docs-typecheck: skip — imports @vantageos/mosaic-i18n, a separate package this repository does not depend on
 import { initMosaicI18n } from "@vantageos/mosaic-i18n";
 
 // Initialize once at app root
@@ -314,6 +348,7 @@ initMosaicI18n({ defaultLanguage: "fr" }); // or "en"
 Override individual strings:
 
 ```tsx
+// docs-typecheck: skip — imports @vantageos/mosaic-i18n, a separate package this repository does not depend on
 import { mergeMosaicTranslations } from "@vantageos/mosaic-i18n";
 
 mergeMosaicTranslations("fr", {
@@ -395,7 +430,19 @@ export default function DashboardPage() {
             { id: "agents", label: "Agents", href: "/agents", icon: null },
           ],
           quickActions: [],
+          // Host-owned accessible names and headings: required, no default.
+          sidebarAriaLabel: "Sidebar",
+          mainNavAriaLabel: "Main navigation",
+          quickActionsHeading: "Quick actions",
+          recentHeading: "Recent",
+          collapseSidebarAriaLabel: "Collapse sidebar",
+          expandSidebarAriaLabel: "Expand sidebar",
         }}
+        mobileSidebarTitle="Menu"
+        headerAriaLabel="Page header"
+        openNavigationAriaLabel="Open navigation"
+        breadcrumbAriaLabel="Breadcrumb"
+        mobileSidebarCloseAriaLabel="Close navigation"
         renderLink={(href, children) => <Link href={href}>{children}</Link>}
       >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -419,31 +466,42 @@ export default function DashboardPage() {
 import {
   MosaicDeviceProvider,
   MosaicAdaptiveGrid,
+  MosaicAgentCard,
   useDevice,
+  type MosaicAgentData,
 } from "@vantageos/mosaic-blocks";
 
-function AgentsList({ agents }: { agents: Agent[] }) {
-  const { isMobile, isTablet } = useDevice();
+function AgentsList({ agents }: { agents: MosaicAgentData[] }) {
+  const { isMobile } = useDevice();
 
   return (
     <MosaicAdaptiveGrid
       mobileColumns={1}
       tabletColumns={2}
       desktopColumns={3}
-      gap={isMobile ? "sm" : "md"}
+      gap={isMobile ? "gap-2" : "gap-4"} // a Tailwind gap class
     >
       {agents.map((agent) => (
         <MosaicAgentCard
           key={agent.id}
           agent={agent}
-          compact={isMobile}
+          // Host-owned strings: required, no default.
+          activeBadgeLabel="Active"
+          agentActionsAriaLabel="Agent actions"
+          deactivateLabel="Deactivate"
+          activateLabel="Activate"
+          editLabel="Edit"
+          deleteLabel="Delete"
+          pauseLabel="Pause"
+          startLabel="Start"
+          createdLabel={(date) => `Created ${date}`}
         />
       ))}
     </MosaicAdaptiveGrid>
   );
 }
 
-export default function AgentsPage({ agents }: { agents: Agent[] }) {
+export default function AgentsPage({ agents }: { agents: MosaicAgentData[] }) {
   return (
     <MosaicDeviceProvider>
       <AgentsList agents={agents} />
@@ -455,30 +513,32 @@ export default function AgentsPage({ agents }: { agents: Agent[] }) {
 ### Auth — Multi-tenant sign-in with Clerk
 
 ```tsx
+// app/auth-layout.tsx
 import { ClerkProvider } from "@clerk/nextjs";
-import { SignIn } from "@clerk/nextjs";
-import {
-  MosaicMultiTenantProvider,
-  MosaicSignInLayout,
-} from "@vantageos/mosaic-blocks";
+import { MosaicMultiTenantProvider } from "@vantageos/mosaic-blocks";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ClerkProvider>
-      <MosaicMultiTenantProvider>
-        {children}
-      </MosaicMultiTenantProvider>
-    </ClerkProvider>
+    <MosaicMultiTenantProvider
+      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
+    >
+      {children}
+    </MosaicMultiTenantProvider>
   );
 }
+```
 
+```tsx
 // app/sign-in/page.tsx
 // clerkSignIn is injected by the caller so mosaic-blocks never bundles Clerk directly.
+import { SignIn } from "@clerk/nextjs";
+import { MosaicSignInLayout } from "@vantageos/mosaic-blocks";
+
 export default function SignInPage() {
   return (
     <div className="min-h-screen flex items-center justify-center">
       <MosaicSignInLayout
-        clerkSignIn={SignIn}
+        clerkSignIn={SignIn} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 SignIn (path is only allowed with routing="path"): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
         path="/sign-in"
         routing="path"
         afterSignInUrl="/dashboard"
