@@ -116,6 +116,69 @@ describe("comment path pointers", () => {
     }
   });
 
+  // RED cases (task k1737nweeryk5va76nkta0f25d8gyhj2): one per citation form the
+  // scanner above does not read. Each fixture is a string literal, never a pointer.
+  describe("one MUST_BLOCK case per form the first scanner did not read", () => {
+    const cases: Array<[string, string, string, string]> = [
+      [
+        "`./`-prefixed path",
+        "probe.ts",
+        "// see ./src/lib/no-such-file.ts",
+        "src/lib/no-such-file.ts",
+      ],
+      [
+        "trailing block comment after code",
+        "probe.ts",
+        "const a = 1; /* see src/lib/no-such-file.ts */",
+        "src/lib/no-such-file.ts",
+      ],
+      [
+        "block comment line with no `*` gutter",
+        "probe.ts",
+        "/*\n   see src/lib/no-such-file.ts\n*/",
+        "src/lib/no-such-file.ts",
+      ],
+      [
+        "root file with no directory prefix",
+        "probe.ts",
+        "// see tsup.config.no-such.ts",
+        "tsup.config.no-such.ts",
+      ],
+      ["`.css` path", "probe.ts", "// see src/no-such-file.css", "src/no-such-file.css"],
+      ["`.mdx` path", "probe.ts", "// see docs/no-such-file.mdx", "docs/no-such-file.mdx"],
+      [
+        "YAML trailing `#` comment",
+        "probe.yml",
+        "runs-on: x # see scripts/no-such-file.sh",
+        "scripts/no-such-file.sh",
+      ],
+      [
+        "shell trailing `#` comment",
+        "probe.sh",
+        "echo hi # see scripts/no-such-file.sh",
+        "scripts/no-such-file.sh",
+      ],
+      [
+        "`.claude/` path outside the fleet doctrine kinds",
+        "probe.ts",
+        "// see .claude/no-such-kind/x.md",
+        ".claude/no-such-kind/x.md",
+      ],
+    ];
+    for (const [form, file, source, cited] of cases) {
+      it(`${form}: a dead path is reported`, () => {
+        const found = collectCitations(file, source);
+        expect(found.map((c) => c.cited)).toEqual([cited]);
+        expect(deadCitations(found)).toHaveLength(1);
+      });
+    }
+
+    it("a `.css` file in src/ is scanned", () => {
+      const files = walk(path.join(REPO_ROOT, "src"), []).map((f) => path.relative(REPO_ROOT, f));
+      expect(files).toContain("src/styles.css");
+    });
+  });
+
   describe("MUST_PASS", () => {
     it("a live path in a comment is not reported", () => {
       const found = collectCitations("probe.ts", "// see scripts/docs-counts-shared.mjs");
