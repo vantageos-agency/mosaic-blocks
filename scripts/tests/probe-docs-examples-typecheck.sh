@@ -171,7 +171,7 @@ expect_refuse() { # case docs-root needle...
 }
 
 # inject_error dir: a type error on docs/fixture.md line 5, inside the fence
-# opened on line 3 and closed on line 17.
+# opened on line 3 and closed on line 19 (18 before the injection).
 inject_error() {
   sed -i '4a const __etaProbe: number = "not a number";' "$1/docs/fixture.md"
   landed "$1/docs/fixture.md" 'const __etaProbe: number = "not a number";' "$2"
@@ -236,13 +236,13 @@ landed "$d/docs/fixture.md" '```tsx title="Example.tsx"' F2
 expect_block "F2 opener with title meta" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
 
 d="$(seed f3)"; inject_error "$d" F3
-sed -i '2s|^$|1. In a list item:|; 3,18s|^|   |' "$d/docs/fixture.md"
+sed -i '2s|^$|1. In a list item:|; 3,19s|^|   |' "$d/docs/fixture.md"
 landed "$d/docs/fixture.md" '   ```tsx' F3
 landed "$d/docs/fixture.md" '   const __etaProbe' F3
 expect_block "F3 fence indented 3 spaces in a list item" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
 
 d="$(seed f4)"; inject_error "$d" F4
-sed -i '3s|^```tsx$|~~~tsx|; 18s|^```$|~~~|' "$d/docs/fixture.md"
+sed -i '3s|^```tsx$|~~~tsx|; 19s|^```$|~~~|' "$d/docs/fixture.md"
 landed "$d/docs/fixture.md" '~~~tsx' F4
 if [ "$(grep -c '^~~~$' "$d/docs/fixture.md")" -ne 1 ]; then
   echo "PROBE SETUP FAILURE [F4]: tilde closing fence did not land"
@@ -256,7 +256,7 @@ landed "$d/docs/fixture.md" '```tsx{2}' F5
 expect_block "F5 opener with {2} meta" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
 
 d="$(seed f6)"; inject_error "$d" F6
-sed -i '3s|^```tsx$|````tsx|; 18s|^```$|````|' "$d/docs/fixture.md"
+sed -i '3s|^```tsx$|````tsx|; 19s|^```$|````|' "$d/docs/fixture.md"
 landed "$d/docs/fixture.md" '````tsx' F6
 if [ "$(grep -c '^````$' "$d/docs/fixture.md")" -ne 1 ]; then
   echo "PROBE SETUP FAILURE [F6]: 4-backtick closing fence did not land"
@@ -271,7 +271,7 @@ expect_block "F7 space before the info string" "$d" "CHECKED docs/fixture.md:3 1
 
 # ── MUST_BLOCK: inventory counter (origin: Eta, PR #219 comment 7555756119) ───
 d="$(seed c1)"; inject_error "$d" C1
-sed -i '2s|^$|- outer item|; 3,18s|^|    |' "$d/docs/fixture.md"
+sed -i '2s|^$|- outer item|; 3,19s|^|    |' "$d/docs/fixture.md"
 landed "$d/docs/fixture.md" '    ```tsx' C1
 expect_block "C1 tsx opener indented 4 spaces" "$d" "docs/fixture.md:3" "not compiled"
 
