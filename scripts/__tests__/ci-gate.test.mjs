@@ -277,7 +277,7 @@ describe("ci-gate fails closed on what it cannot evaluate", () => {
     expect(r.stdout).not.toContain("ran");
   });
 
-  it.each([["github.sha"], ["github.event.pull_request.number"], ["secrets.NPM_TOKEN"]])(
+  it.each([["github.sha"], ["github.event.pull_request.number"], ["runner.os"]])(
     "unknown `${{ %s }}` in env -> exit 2 naming it",
     (ref) => {
       const f = fullFixture(
@@ -297,6 +297,15 @@ describe("ci-gate fails closed on what it cannot evaluate", () => {
     expect(r.stderr).toContain("github.actor");
   });
 
+  it("a step gate-local's SKIP_RULES skip (a secret) stays SKIPPED with its rule reason; its references are not evaluated", () => {
+    const f = fullFixture(
+      withStep("        env:\n          T: ${{ secrets.NPM_TOKEN }}\n        run: echo ran\n"),
+    );
+    const r = f.run(prArgs(f));
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/SKIPPED Odd — needs secrets/);
+  });
+
   it("a running step needing an input the event was not given -> exit 2 naming it", () => {
     const f = fullFixture(
       withStep(
@@ -311,7 +320,9 @@ describe("ci-gate fails closed on what it cannot evaluate", () => {
 
   it("an `if:` needing an input the event was not given -> exit 2 naming it", () => {
     // Explicit PR form carries no PR number, so github.ref is unknown.
-    const f = fullFixture(withStep("        if: github.ref == 'refs/heads/main'\n        run: echo ran\n"));
+    const f = fullFixture(
+      withStep("        if: github.ref == 'refs/heads/main'\n        run: echo ran\n"),
+    );
     const r = f.run(prArgs(f));
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("github.ref");
