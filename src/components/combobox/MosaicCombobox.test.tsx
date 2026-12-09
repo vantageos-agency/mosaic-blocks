@@ -209,28 +209,54 @@ describe("MosaicCombobox", () => {
     });
   });
 
-  it("threads align to the Positioner (data-align reflects the requested alignment, never the 'center' default)", async () => {
-    const user = userEvent.setup();
-    render(
-      <MosaicCombobox
-        items={ITEMS}
-        placeholder="Search…"
-        emptyMessage="No results found."
-        align="start"
-      />,
-    );
-    const input = screen.getByRole("combobox");
-    await user.click(input);
-    await user.type(input, "a");
-    await waitFor(() => {
-      const positioner = document.body.querySelector("[data-side]");
-      expect(positioner).toBeTruthy();
-      // floating-ui may flip the alignment (start <-> end) on collision, so the
-      // assertion is the alignment family: an edge alignment, never the
-      // Positioner's own 'center' default that a dropped prop would leave.
-      expect(["start", "end"]).toContain(positioner?.getAttribute("data-align"));
-    });
-  });
+  it.each(["start", "end"] as const)(
+    "threads align to the Positioner (data-align equals the requested '%s' exactly)",
+    async (align) => {
+      // floating-ui swaps start <-> end only when the requested alignment
+      // overflows its boundary. jsdom's default 0x0 viewport makes every
+      // alignment overflow, so the test gives it a 1024x768 viewport and puts
+      // the anchor (the Combobox.Input) in the middle of it: both edges have
+      // room, no flip can occur, and data-align must be the requested value.
+      const html = document.documentElement;
+      Object.defineProperty(html, "clientWidth", { configurable: true, get: () => 1024 });
+      Object.defineProperty(html, "clientHeight", { configurable: true, get: () => 768 });
+      try {
+        const user = userEvent.setup();
+        render(
+          <MosaicCombobox
+            items={ITEMS}
+            placeholder="Search…"
+            emptyMessage="No results found."
+            align={align}
+          />,
+        );
+        const input = screen.getByRole("combobox");
+        vi.spyOn(input, "getBoundingClientRect").mockReturnValue({
+          x: 362,
+          y: 300,
+          width: 300,
+          height: 36,
+          top: 300,
+          left: 362,
+          right: 662,
+          bottom: 336,
+          toJSON() {
+            return {};
+          },
+        });
+        await user.click(input);
+        await user.type(input, "a");
+        await waitFor(() => {
+          const positioner = document.body.querySelector("[data-side]");
+          expect(positioner).toBeTruthy();
+          expect(positioner?.getAttribute("data-align")).toBe(align);
+        });
+      } finally {
+        Reflect.deleteProperty(html, "clientWidth");
+        Reflect.deleteProperty(html, "clientHeight");
+      }
+    },
+  );
 
   it("threads collisionPadding to the Positioner (--available-height shrinks by the extra padding on both edges)", async () => {
     const user = userEvent.setup();
@@ -254,7 +280,7 @@ describe("MosaicCombobox", () => {
     const withDefaultPadding = await readAvailableHeight();
     baseline.unmount();
 
-    render(
+    const with16 = render(
       <MosaicCombobox
         items={ITEMS}
         placeholder="Search…"
@@ -263,11 +289,27 @@ describe("MosaicCombobox", () => {
       />,
     );
     const withPadding16 = await readAvailableHeight();
+    with16.unmount();
+
+    render(
+      <MosaicCombobox
+        items={ITEMS}
+        placeholder="Search…"
+        emptyMessage="No results found."
+        collisionPadding={32}
+      />,
+    );
+    const withPadding32 = await readAvailableHeight();
 
     // Base UI's default collisionPadding is 5px; the size() middleware subtracts
-    // the top and bottom padding from the available height, so 16px removes
-    // 2 x (16 - 5) = 22px more than the default does.
-    expect(withDefaultPadding - withPadding16).toBe(2 * (16 - 5));
+    // the top and bottom padding from the available height, so a padding p
+    // removes 2 x (p - 5) more than the default does. Two different values
+    // prove the requested value is the one applied, not a fixed one.
+    const BASE_UI_DEFAULT_COLLISION_PADDING = 5;
+    const extraShrink = (padding: number): number =>
+      2 * (padding - BASE_UI_DEFAULT_COLLISION_PADDING);
+    expect(withDefaultPadding - withPadding16).toBe(extraShrink(16));
+    expect(withDefaultPadding - withPadding32).toBe(extraShrink(32));
   });
 
   it("threads collisionBoundary to the Positioner (--available-* never exceed the boundary rect)", async () => {
