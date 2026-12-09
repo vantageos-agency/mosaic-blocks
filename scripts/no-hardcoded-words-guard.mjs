@@ -61,6 +61,33 @@
  *     never rendered to an end user.
  *   - `Object.defineProperty(exports, "<Name>", ...)` — a CJS export
  *     identifier name, never rendered.
+ *   - PASS D — an inline CSS declaration list in a STYLE position (task
+ *     k178g7h8x47pzkcysxc2wwcxbn8ksmy0). Both conditions, never either alone,
+ *     the same context+content pattern as the KeyboardEvent.key passes:
+ *       CONTEXT: the literal is, by the parse, the value of an inline style —
+ *         the HTML `style` content attribute or the CSSOM `cssText` setter.
+ *         Census of the positions those reach a CJS bundle in, derived from the
+ *         two specs (HTML "the style attribute"; CSSOM CSSStyleDeclaration,
+ *         whose `style` IDL attribute is [PutForwards=cssText]): (1) the value
+ *         of a `style` property in an object literal (compiled JSX props, an
+ *         attrs object), (2) `<x>.style.cssText = "..."`, (3) `<x>.style =
+ *         "..."`, (4) `<x>.setAttribute("style", "...")`. See
+ *         `styleDeclarationPosition`.
+ *       CONTENT: `prop:value(;prop:value)*;?` where EVERY property name is a
+ *         member of csstype's `PropertiesHyphen` (the closed, MDN-generated
+ *         set of CSS property names `React.CSSProperties` is typed against;
+ *         read from the installed `csstype` that `@types/react` resolves, see
+ *         `cssPropertyDomain`) and every value token is lowercase CSS-value
+ *         shaped. A colon alone proves nothing: "Note: delete" has no domain
+ *         property, "content:Delete" has an uppercase word value.
+ *     A style-position literal that fails the content test falls through to
+ *     PASS A unchanged, with the CSS reason appended. A CSS-looking literal
+ *     in any OTHER position is never seen by this pass.
+ *     DECLARED DIVERGENCES (fail closed, reported by PASS A): a custom
+ *     property (`--x:1`), a quoted value (`font-family:"Inter"`), an
+ *     uppercase value (`color:#FFF`), and a style literal reached through a
+ *     conditional or a variable (`style: c ? "a:b;c:d" : x`) are not
+ *     recognised.
  *   ORDER OF JUDGEMENT: the PASS C rendered-child position is decided BEFORE
  *   any exemption keyed on the literal's CONTENT. The KeyboardEvent.key
  *   exemption below therefore applies ONLY to a literal PASS C proved is NOT a
@@ -217,6 +244,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { NON_COMPONENT_ENTRIES } from "./docs-counts-shared.mjs";
 import { SourceReadRefusal, blankRanges, readSourceTokens } from "./source-tokens-shared.mjs";
@@ -363,6 +391,167 @@ const CSS_AT_RULE_RE = /@(?:keyframes|media|supports|font-face|layer)\b/;
 const ESCAPE_MARKER_RE = /^\s*\/\/\s*allow-hardcoded-word:\s*(\S.+)$/;
 
 // ---------------------------------------------------------------------------
+// PASS D — inline CSS declaration list in a style position (see header).
+// ---------------------------------------------------------------------------
+
+// One declaration: a lowercase hyphenated property name (a vendor prefix
+// starts with `-`), a colon, a value.
+const CSS_DECLARATION_RE = /^\s*(-?[a-z][a-z-]*)\s*:\s*(\S(?:.*\S)?)\s*$/;
+// One whitespace-separated token of a declaration VALUE: lowercase keywords,
+// numbers and units, `#` colours, functional notation, `!important`. No
+// uppercase letter and no quote: an uppercase word or a quoted string is
+// where prose would sit, and is left to PASS A.
+const CSS_VALUE_TOKEN_RE = /^[a-z0-9#.%+\-/(),!]+$/;
+// The interface csstype exports for every hyphenated property name, and the
+// interfaces it extends are followed from it, never listed here.
+const CSS_PROPERTY_ROOT_INTERFACE = "PropertiesHyphen";
+
+let cssPropertyDomainCache = null;
+
+/**
+ * The DOMAIN of CSS property names, derived from the installed `csstype` (the
+ * package `@types/react` imports to type `React.CSSProperties`; generated from
+ * MDN data): every property-signature name of `PropertiesHyphen` and of every
+ * interface it extends, transitively. Resolved from this package's own
+ * `@types/react` (a devDependency), so the version is the one the lockfile
+ * pins. Every failure to read it — package not resolvable, file unreadable,
+ * root interface or an extended interface missing, empty set — REFUSES (exit
+ * 2) naming what could not be read; there is no fallback list.
+ * @returns {Set<string>}
+ */
+function cssPropertyDomain() {
+  if (cssPropertyDomainCache) return cssPropertyDomainCache;
+  let file;
+  try {
+    const fromRoot = createRequire(resolve(process.cwd(), "package.json"));
+    const reactTypes = fromRoot.resolve("@types/react/package.json");
+    const csstypePkg = createRequire(reactTypes).resolve("csstype/package.json");
+    file = resolve(csstypePkg, "..", "index.d.ts");
+  } catch (err) {
+    console.error(
+      `REFUSING TO JUDGE: no-hardcoded-words-guard cannot resolve \`csstype\` through \`@types/react\` (run \`pnpm install\`) — the CSS property domain PASS D reads is not available, and a style string cannot be judged without it. Underlying error: ${err.message}`,
+    );
+    process.exit(2);
+  }
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (err) {
+    console.error(
+      `REFUSING TO JUDGE: no-hardcoded-words-guard cannot read ${file} (the CSS property domain). Underlying error: ${err.message}`,
+    );
+    process.exit(2);
+  }
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const interfaces = new Map();
+  for (const st of sf.statements) {
+    if (st.kind === ts.SyntaxKind.InterfaceDeclaration) interfaces.set(st.name.text, st);
+  }
+  const names = new Set();
+  const seen = new Set();
+  const pending = [CSS_PROPERTY_ROOT_INTERFACE];
+  while (pending.length > 0) {
+    const name = pending.pop();
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const decl = interfaces.get(name);
+    if (!decl) {
+      console.error(
+        `REFUSING TO JUDGE: no-hardcoded-words-guard: interface \`${name}\` not found at the top level of ${file} — the CSS property domain cannot be derived.`,
+      );
+      process.exit(2);
+    }
+    for (const member of decl.members) {
+      if (
+        member.kind === ts.SyntaxKind.PropertySignature &&
+        (member.name.kind === ts.SyntaxKind.StringLiteral ||
+          member.name.kind === ts.SyntaxKind.Identifier)
+      )
+        names.add(member.name.text);
+    }
+    for (const clause of decl.heritageClauses ?? []) {
+      for (const type of clause.types) pending.push(type.expression.getText(sf));
+    }
+  }
+  if (names.size === 0) {
+    console.error(
+      `REFUSING TO JUDGE: no-hardcoded-words-guard derived an EMPTY CSS property domain from ${file} (\`${CSS_PROPERTY_ROOT_INTERFACE}\` and its bases carry no property signature).`,
+    );
+    process.exit(2);
+  }
+  cssPropertyDomainCache = names;
+  return names;
+}
+
+/**
+ * CONTEXT half of PASS D: is this string token, by the parse, the value of an
+ * inline style? The four positions of the census in the header; any other
+ * position returns false and the literal is judged by the other passes.
+ * @param {typeof import("typescript")} tsApi
+ * @param {import("typescript").Node} node
+ * @returns {boolean}
+ */
+function styleDeclarationPosition(tsApi, node) {
+  const { SyntaxKind } = tsApi;
+  const parent = node.parent;
+  if (!parent) return false;
+  const nameIs = (n, text) =>
+    n &&
+    (n.kind === SyntaxKind.Identifier || n.kind === SyntaxKind.StringLiteral) &&
+    n.text === text;
+  // (1) `{ style: "..." }`
+  if (parent.kind === SyntaxKind.PropertyAssignment && parent.initializer === node)
+    return nameIs(parent.name, "style");
+  // (2) `x.style.cssText = "..."` and (3) `x.style = "..."`
+  if (
+    parent.kind === SyntaxKind.BinaryExpression &&
+    parent.right === node &&
+    parent.operatorToken.kind === SyntaxKind.EqualsToken &&
+    parent.left.kind === SyntaxKind.PropertyAccessExpression
+  ) {
+    const left = parent.left;
+    if (nameIs(left.name, "style")) return true;
+    return (
+      nameIs(left.name, "cssText") &&
+      left.expression.kind === SyntaxKind.PropertyAccessExpression &&
+      nameIs(left.expression.name, "style")
+    );
+  }
+  // (4) `x.setAttribute("style", "...")`
+  if (
+    parent.kind === SyntaxKind.CallExpression &&
+    parent.arguments.length === 2 &&
+    parent.arguments[1] === node &&
+    parent.arguments[0].kind === SyntaxKind.StringLiteral &&
+    parent.arguments[0].text === "style" &&
+    parent.expression.kind === SyntaxKind.PropertyAccessExpression &&
+    nameIs(parent.expression.name, "setAttribute")
+  )
+    return true;
+  return false;
+}
+
+/**
+ * CONTENT half of PASS D. `null` = the literal is a CSS declaration list whose
+ * every property is in the derived domain; otherwise the reason it is not.
+ * @param {string} value
+ * @returns {string | null}
+ */
+function classifyCssDeclarationList(value) {
+  const parts = decodeUnicodeEscapes(value).trim().split(";");
+  if (parts.length > 1 && parts[parts.length - 1].trim() === "") parts.pop(); // one trailing `;`
+  const domain = cssPropertyDomain();
+  for (const part of parts) {
+    const m = CSS_DECLARATION_RE.exec(part);
+    if (!m) return `"${part.trim()}" is not a \`property:value\` declaration`;
+    if (!domain.has(m[1])) return `"${m[1]}" is not a CSS property name (csstype PropertiesHyphen)`;
+    const bad = m[2].split(/\s+/).find((t) => !CSS_VALUE_TOKEN_RE.test(t));
+    if (bad !== undefined) return `value token "${bad}" of "${m[1]}" is not a lowercase CSS value`;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // RATCHET BASELINE — declared HERE, in the code, where a reader will see it —
 // never a hidden dotfile or a separate exclusion list. Every row is today's
 // KNOWN, not-yet-fixed offender: the literal VALUE (deduplicated across every
@@ -494,7 +683,7 @@ function refuseToJudge(what) {
  * @param {typeof import("typescript")} tsApi
  * @param {string} text
  * @param {string} label the bundle's path, named in a refusal
- * @returns {{ stripped: string, literals: Array<{ rawStart: number, value: string, isTextAttributeValue: boolean }> }}
+ * @returns {{ stripped: string, literals: Array<{ rawStart: number, value: string, isTextAttributeValue: boolean, isStyleValue: boolean }> }}
  */
 function readTokens(tsApi, text, label) {
   const { SyntaxKind } = tsApi;
@@ -517,7 +706,12 @@ function readTokens(tsApi, text, label) {
       if (CSS_AT_RULE_RE.test(whole)) continue;
       for (const seg of segments) {
         if (seg.trim() === "") continue;
-        literals.push({ rawStart: lit.start, value: seg, isTextAttributeValue: false });
+        literals.push({
+          rawStart: lit.start,
+          value: seg,
+          isTextAttributeValue: false,
+          isStyleValue: false,
+        });
       }
       continue;
     }
@@ -538,6 +732,7 @@ function readTokens(tsApi, text, label) {
       rawStart: lit.start,
       value: text.slice(lit.start + 1, lit.end - 1),
       isTextAttributeValue: isAttr,
+      isStyleValue: styleDeclarationPosition(tsApi, node),
     });
   }
   const stripped = blankRanges(text, [...read.comments, ...read.regexes], {
@@ -1302,7 +1497,7 @@ function walkChildrenValue(text, from) {
  * context-based exclusions: displayName, defineProperty(exports, ...),
  * `.key === `).
  * @param {string} text comment- and regex-stripped bundle text (readTokens().stripped)
- * @param {Array<{ rawStart: number, value: string, isTextAttributeValue: boolean }>} literals parsed string tokens
+ * @param {Array<{ rawStart: number, value: string, isTextAttributeValue: boolean, isStyleValue: boolean }>} literals parsed string tokens
  * @returns {{ candidates: Array<{ line: number, value: string, precedingContext: string, isTextAttributeValue: boolean, isRenderedChild: boolean }>, unreadableChildrenAt: Array<{ line: number, reason: string }> }}
  */
 function extractCandidates(text, literals) {
@@ -1333,6 +1528,7 @@ function extractCandidates(text, literals) {
       precedingContext: text.slice(Math.max(0, lit.rawStart - 80), lit.rawStart),
       rawStart: lit.rawStart,
       isTextAttributeValue: lit.isTextAttributeValue,
+      isStyleValue: lit.isStyleValue,
     });
   }
 
@@ -1583,10 +1779,26 @@ function scanBundle(distPath) {
       continue;
     }
 
+    // PASS D — inline CSS declaration list in a style position (see header):
+    // the position (from the parse) AND the content (every property in the
+    // derived csstype domain). A style-position literal that fails the content
+    // test is judged by PASS A below, with the CSS reason appended.
+    let cssReason = null;
+    if (c.isStyleValue) {
+      cssReason = classifyCssDeclarationList(c.value);
+      if (cssReason === null) continue;
+    }
+
     // PASS A — generic content-shape classification.
     const shapeViolation = classifyContentShape(c.value);
     if (shapeViolation) {
-      violations.push({ line: c.line, snippet: c.value, reason: shapeViolation });
+      violations.push({
+        line: c.line,
+        snippet: c.value,
+        reason: cssReason
+          ? `${shapeViolation}; in a style position but not a CSS declaration list: ${cssReason}`
+          : shapeViolation,
+      });
     }
   }
 
