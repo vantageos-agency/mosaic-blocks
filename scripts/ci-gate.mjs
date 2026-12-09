@@ -57,7 +57,10 @@
  *    get-url origin`, else package.json `repository` — at --depth 50, 200, 1000,
  *    5000, then --unshallow (a complete repository gets one full fetch, never a
  *    --depth that would make it shallow). Still missing -> exit 2 naming the refs.
- *    A guard never fails on "no merge base".
+ *    When the job's actions/checkout step says `fetch-depth: 0` (ci.yml's does),
+ *    CI's steps see the FULL history — the guard probes read historical commits
+ *    far behind the merge base — so a shallow checkout is also a gap, fetched
+ *    straight with --unshallow. A guard never fails on "no merge base".
  *
  * OUTPUT, one line per step of the job, in workflow order:
  *   STEP <n> <name> exit=<code>     the step ran; <code> is its exit status
@@ -281,6 +284,33 @@ export function resolveJob(job, { event, ctx }) {
   });
 }
 
+/**
+ * The history CI's own checkout step gives the steps: its `fetch-depth`, read
+ * from the job (actions/checkout's default is 1). Returns a description when it
+ * is 0 (full history: a shallow sandbox must be completed), else null. More than
+ * one checkout step, or a fetch-depth that is not an integer: refuse.
+ */
+export function checkoutDepth(job) {
+  const checkouts = job.steps.filter(
+    (s) => typeof s.uses === "string" && /^actions\/checkout@/.test(s.uses),
+  );
+  if (checkouts.length === 0) return null;
+  if (checkouts.length > 1) {
+    throw new GateLocalError(
+      `the gate job has ${checkouts.length} actions/checkout steps — cannot tell which history the steps see`,
+    );
+  }
+  const [c] = checkouts;
+  const raw = c.with?.["fetch-depth"];
+  if (raw === undefined) return null;
+  if (!/^\d+$/.test(String(raw))) {
+    throw new GateLocalError(
+      `step ${c.index} \`${c.name}\`: fetch-depth \`${raw}\` is not an integer ci:gate can reproduce`,
+    );
+  }
+  return Number(raw) === 0 ? `step ${c.index} \`${c.name}\` (fetch-depth: 0)` : null;
+}
+
 /** The repository's own remote: `origin`, else package.json `repository`. */
 export function remoteUrl(root) {
   const r = git(["remote", "get-url", "origin"], root, { allowFail: true });
@@ -297,7 +327,7 @@ export function remoteUrl(root) {
 }
 
 /** What is missing for the guards to diff; [] when nothing is. */
-function historyGaps(root, { base, refValues }) {
+function historyGaps(root, { base, refValues, complete }) {
   const sha = (x) => {
     const r = git(["rev-parse", "--verify", "-q", `${x}^{commit}`], root, { allowFail: true });
     return r.ok ? r.out : null;
@@ -315,6 +345,9 @@ function historyGaps(root, { base, refValues }) {
       gaps.push(`no merge base between PR base (${base}) and HEAD (${head})`);
     }
   }
+  if (complete && git(["rev-parse", "--is-shallow-repository"], root).out === "true") {
+    gaps.push(`the checkout is shallow, but ${complete} fetches the full history`);
+  }
   for (const [value, who] of refValues) {
     if (!sha(value)) gaps.push(`\`${value}\` (${who}) does not resolve to a commit`);
   }
@@ -322,8 +355,8 @@ function historyGaps(root, { base, refValues }) {
 }
 
 /** Fetch until historyGaps is empty, or refuse naming what is still missing. */
-export function ensureHistory(root, { base, refValues }, log = console.log) {
-  let gaps = historyGaps(root, { base, refValues });
+export function ensureHistory(root, { base, refValues, complete }, log = console.log) {
+  let gaps = historyGaps(root, { base, refValues, complete });
   if (gaps.length === 0) return;
   const url = remoteUrl(root);
   const head = git(["rev-parse", "HEAD"], root).out;
@@ -335,7 +368,8 @@ export function ensureHistory(root, { base, refValues }, log = console.log) {
     const r = fetch([url, MAIN_REFSPEC]);
     attempts.push(`full fetch of main${r.ok ? "" : ` failed: ${r.err}`}`);
   } else {
-    for (const depth of [...DEPTHS, "unshallow"]) {
+    // A full-history checkout cannot be reached by any depth: straight to --unshallow.
+    for (const depth of complete ? ["unshallow"] : [...DEPTHS, "unshallow"]) {
       if (depth === "unshallow") {
         const r = shallow()
           ? fetch(["--unshallow", url, MAIN_REFSPEC])
@@ -353,11 +387,11 @@ export function ensureHistory(root, { base, refValues }, log = console.log) {
             .join("")}`,
         );
       }
-      gaps = historyGaps(root, { base, refValues });
+      gaps = historyGaps(root, { base, refValues, complete });
       if (gaps.length === 0) break;
     }
   }
-  gaps = historyGaps(root, { base, refValues });
+  gaps = historyGaps(root, { base, refValues, complete });
   log(`HISTORY: fetched from ${url} (${attempts.join(" | ")})`);
   if (gaps.length > 0) {
     throw new GateLocalError(
@@ -418,7 +452,7 @@ function main(argv) {
       if (k.endsWith("_REF") && !refValues.has(v)) refValues.set(v, `${k} of step ${s.index}`);
     }
   }
-  ensureHistory(REPO_ROOT, { base: ev.base, refValues });
+  ensureHistory(REPO_ROOT, { base: ev.base, refValues, complete: checkoutDepth(job) });
 
   let passed = 0;
   const failed = [];

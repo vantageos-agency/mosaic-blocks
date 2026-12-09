@@ -415,6 +415,23 @@ describe("ci-gate ensures the history the guards diff against", () => {
     expect(git(s.work, ["merge-base", "origin/main", "HEAD"])).toBe(s.c2);
   });
 
+  it("a Checkout step with fetch-depth: 0: the shallow checkout is completed (CI's steps see the full history)", () => {
+    const s = shallowFixture();
+    const full = WORKFLOW.replace(
+      "uses: actions/checkout@v4",
+      "uses: actions/checkout@v4\n        with:\n          fetch-depth: 0",
+    );
+    expect(full).toContain("fetch-depth: 0");
+    writeFileSync(join(s.work, "wf-full.yml"), full);
+    const r = runIn(
+      s.work,
+      s.args.map((a) => (a === "wf.yml" ? "wf-full.yml" : a)),
+    );
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/HISTORY: .*--unshallow/);
+    expect(git(s.work, ["rev-parse", "--is-shallow-repository"])).toBe("false");
+  });
+
   it("a remote whose main shares no history with HEAD: exit 2 naming the refs, no step runs", () => {
     const s = shallowFixture();
     const other = join(s.root, "other");
