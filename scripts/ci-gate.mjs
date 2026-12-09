@@ -69,7 +69,11 @@
  *    detached checkout still checks out the branch pointing at that commit, and
  *    the fetch into it is refused — the probes fetch with --update-head-ok for
  *    that, and exit 2 when the fetch fails. A tracked file with
- *    uncommitted changes refuses (exit 2) before anything moves. The caller's
+ *    uncommitted changes refuses (exit 2) before anything moves. A tracked file a
+ *    step rewrote (the Sandbox build regenerates sandbox/next-env.d.ts) is put
+ *    back to --head first (`CHECKOUT: restored N file(s) rewritten by steps: ...`,
+ *    N=0 included), so a second run in the same checkout is not refused; untracked
+ *    files are never touched. The caller's
  *    branch (or detached sha) is restored at the end — after a failing step, a
  *    refusal, or SIGINT/SIGTERM/SIGHUP (exit 128+n); a restore that fails is
  *    printed with the command that finishes it, and never reads as exit 0.
@@ -141,13 +145,14 @@ class Interrupted extends Error {
   }
 }
 
-const git = (args, root, { allowFail = false } = {}) => {
+const git = (args, root, { allowFail = false, raw = false } = {}) => {
   const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
   if (r.signal in INTERRUPTS) throw new Interrupted(r.signal);
   if (r.status !== 0 && !allowFail) {
     throw new GateLocalError(`git ${args.join(" ")} failed: ${(r.stderr || "").trim()}`);
   }
-  return { ok: r.status === 0, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  const out = r.stdout || "";
+  return { ok: r.status === 0, out: raw ? out : out.trim(), err: (r.stderr || "").trim() };
 };
 
 /** The event context, from the flags (and `gh` for --pr). Refuses an incomplete or mixed form. */
@@ -355,6 +360,34 @@ export function detachCheckout(root) {
   return { branch, sha };
 }
 
+/**
+ * Put back every tracked file a step rewrote (a build regenerating a committed
+ * file), so the next run in this checkout is not refused as dirty. The list is
+ * complete: detachCheckout refused a dirty tree, so every tracked change since
+ * is a step's. Untracked files are never touched. Returns the restored paths.
+ */
+export function restoreRewrittenFiles(root, saved) {
+  // Worktree and index against the saved sha: a change a step only staged counts too.
+  const changed = (extra) =>
+    git(["diff", ...extra, "--name-only", "-z", saved.sha], root, { raw: true }).out.split("\0");
+  const paths = [...new Set([...changed([]), ...changed(["--cached"])])].filter(Boolean).sort();
+  if (paths.length > 0) {
+    git(
+      [
+        "--literal-pathspecs",
+        "restore",
+        `--source=${saved.sha}`,
+        "--staged",
+        "--worktree",
+        "--",
+        ...paths,
+      ],
+      root,
+    );
+  }
+  return paths;
+}
+
 /** Give the caller back the branch (or the detached sha) detachCheckout saw. */
 export function restoreCheckout(root, saved) {
   if (saved.branch !== null) git(["checkout", "-q", saved.branch, "--"], root);
@@ -503,6 +536,17 @@ function main(argv) {
   try {
     code = runSteps(steps, job, ev);
   } finally {
+    try {
+      const rewritten = restoreRewrittenFiles(REPO_ROOT, saved);
+      console.log(
+        `CHECKOUT: restored ${rewritten.length} file(s) rewritten by steps: ${rewritten.length ? rewritten.join(" ") : "(none)"}`,
+      );
+    } catch (err) {
+      console.error(
+        `ci:gate COULD NOT RESTORE the tracked files the steps rewrote: ${err.message} — run \`git restore --source=${saved.sha} --staged --worktree -- $(git diff --name-only ${saved.sha})\``,
+      );
+      if (code === 0) code = 2;
+    }
     try {
       restoreCheckout(REPO_ROOT, saved);
       console.log(`CHECKOUT: restored ${saved.branch ?? `detached HEAD ${saved.sha}`}`);
