@@ -227,7 +227,9 @@ function extractFences(doc, lines) {
     }
   }
   if (open !== null) {
-    problems.push(`${doc}:${open.line} unterminated ${open.char.repeat(open.size)}${open.info} fence`);
+    problems.push(
+      `${doc}:${open.line} unterminated ${open.char.repeat(open.size)}${open.info} fence`,
+    );
   }
   return fences;
 }
