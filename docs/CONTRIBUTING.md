@@ -49,7 +49,19 @@ Actions is off, so no check runs on a push and no PR can show "CI green". The fo
 
 4. **Whoever publishes a version regenerates `r/` at that published version**, in the same commit as the bump: `pnpm build:registry-items` (no args, all items), then `pnpm check:registry-items-drift` must exit 0. `r/*.json` pin their cross-item `registryDependencies` to `@<package.json version>/`, and Actions is off fleet-wide, so no bot does it after the bump. The release-artifacts guard accepts an `r/` change only when it equals the generator output.
 
-**Review gate command: `pnpm ci:gate`, run in a Boat sandbox at the PR head.** `scripts/ci-gate.mjs` runs every step of the gate job of `ci.yml` (job `ci`, "Gates") in order, through the same derivation as `gate:local` (`buildPlan` in `scripts/gate-local.mjs`): no step list is kept in the script, so it cannot drift from `ci.yml`. Each step prints `STEP <n> <name> exit=<code>`, or `SKIPPED <name> — <reason>` when it did not run (an action, a secret, a CI-only event, or a missing host prerequisite such as the Playwright browsers). A failing step does not stop the run. The last line is `CI-GATE: <passed>/<total> steps passed`; exit 1 if a step failed, 2 if a step could not run for a missing prerequisite, else 0. The PR-conditioned guards diff against `origin/main` (`--base <ref>` to override), so the sandbox needs that ref fetched. Author and reviewer cite that summary line and the SKIPPED lines.
+**Review gate command: `pnpm ci:gate`, run in a Boat sandbox at the PR head.** `scripts/ci-gate.mjs` runs every step of the gate job of `ci.yml` (job `ci`, "Gates") in order, through the same derivation as `gate:local` (`buildPlan` in `scripts/gate-local.mjs`): no step list is kept in the script, so it cannot drift from `ci.yml`. A run reproduces ONE CI event, and the reviewer names it — no `--event` exits 2:
+
+```bash
+# the PR run (where gh is available):
+pnpm ci:gate --install-browsers --event pull_request --pr <n>
+# the PR run in Boat (no gh there) — read the values on the host with
+# `gh pr view <n> --json headRefOid,baseRefOid,title` and pass them literally:
+pnpm ci:gate --install-browsers --event pull_request --base <baseRefOid> --head <headRefOid> --title "<title>"
+# the push:main run:
+pnpm ci:gate --install-browsers --event push --ref refs/heads/main
+```
+
+Each step's `if:` is evaluated against that event (a false one prints `SKIPPED <name> — if: <expr> is false for event <e>`), and its `${{ github.event.pull_request.* }}` env values come from the event, so the PR-title guard checks the PR's real title. An `if:` or `${{ }}` outside what the script evaluates (listed in its header, derived from `ci.yml`), or an input the event was not given, exits 2 naming it. `--head` must be the checked-out HEAD. Before any step runs, a shallow checkout is completed: `origin/main` and the PR base are fetched from the repository's own remote at increasing depth until HEAD has a merge base with both (exit 2 naming the refs if it never does), so no guard fails on "no merge base". Each step prints `STEP <n> <name> exit=<code>` or `SKIPPED <name> — <reason>`; a failing step does not stop the run. The last line is `CI-GATE: <passed>/<total> steps passed`; exit 1 if a step failed, 2 if a step could not run or the run refused, else 0. Author and reviewer cite the event line, that summary line and the SKIPPED lines.
 
 **Reviewer, on a fresh clone of the PR head:** rerun `pnpm install --frozen-lockfile`, `pnpm gate:local`, the `cmp` line above (`EQUAL` means the committed file equals the derivation) and `pnpm docs:counts --check`. The author's pasted output is a claim; the reviewer's rerun is the gate.
 
