@@ -208,4 +208,106 @@ describe("MosaicCombobox", () => {
       expect(["left", "right"]).toContain(positioner?.getAttribute("data-side"));
     });
   });
+
+  it("threads align to the Positioner (data-align reflects the requested alignment, never the 'center' default)", async () => {
+    const user = userEvent.setup();
+    render(
+      <MosaicCombobox
+        items={ITEMS}
+        placeholder="Search…"
+        emptyMessage="No results found."
+        align="start"
+      />,
+    );
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    await user.type(input, "a");
+    await waitFor(() => {
+      const positioner = document.body.querySelector("[data-side]");
+      expect(positioner).toBeTruthy();
+      // floating-ui may flip the alignment (start <-> end) on collision, so the
+      // assertion is the alignment family: an edge alignment, never the
+      // Positioner's own 'center' default that a dropped prop would leave.
+      expect(["start", "end"]).toContain(positioner?.getAttribute("data-align"));
+    });
+  });
+
+  it("threads collisionPadding to the Positioner (--available-height shrinks by the extra padding on both edges)", async () => {
+    const user = userEvent.setup();
+    const readAvailableHeight = async (): Promise<number> => {
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "a");
+      let value = Number.NaN;
+      await waitFor(() => {
+        const positioner = document.body.querySelector<HTMLElement>("[data-side]");
+        expect(positioner).toBeTruthy();
+        value = Number.parseFloat(positioner?.style.getPropertyValue("--available-height") ?? "");
+        expect(Number.isFinite(value)).toBe(true);
+      });
+      return value;
+    };
+
+    const baseline = render(
+      <MosaicCombobox items={ITEMS} placeholder="Search…" emptyMessage="No results found." />,
+    );
+    const withDefaultPadding = await readAvailableHeight();
+    baseline.unmount();
+
+    render(
+      <MosaicCombobox
+        items={ITEMS}
+        placeholder="Search…"
+        emptyMessage="No results found."
+        collisionPadding={16}
+      />,
+    );
+    const withPadding16 = await readAvailableHeight();
+
+    // Base UI's default collisionPadding is 5px; the size() middleware subtracts
+    // the top and bottom padding from the available height, so 16px removes
+    // 2 x (16 - 5) = 22px more than the default does.
+    expect(withDefaultPadding - withPadding16).toBe(2 * (16 - 5));
+  });
+
+  it("threads collisionBoundary to the Positioner (--available-* never exceed the boundary rect)", async () => {
+    // jsdom reports a 0x0 layout viewport, and floating-ui intersects every
+    // boundary with it, which hides any in-viewport boundary. Giving jsdom a
+    // 1024x768 viewport makes the boundary the only constraint left to read.
+    const html = document.documentElement;
+    Object.defineProperty(html, "clientWidth", { configurable: true, get: () => 1024 });
+    Object.defineProperty(html, "clientHeight", { configurable: true, get: () => 768 });
+    try {
+      const user = userEvent.setup();
+      render(
+        <MosaicCombobox
+          items={ITEMS}
+          placeholder="Search…"
+          emptyMessage="No results found."
+          collisionBoundary={{ x: 0, y: 0, width: 300, height: 200 }}
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "a");
+      await waitFor(() => {
+        const positioner = document.body.querySelector<HTMLElement>("[data-side]");
+        expect(positioner).toBeTruthy();
+        // Without the boundary the popup is sized against the 1024x768 viewport.
+        const availableWidth = Number.parseFloat(
+          positioner?.style.getPropertyValue("--available-width") ?? "",
+        );
+        const availableHeight = Number.parseFloat(
+          positioner?.style.getPropertyValue("--available-height") ?? "",
+        );
+        expect(availableWidth).toBeGreaterThan(0);
+        expect(availableWidth).toBeLessThanOrEqual(300);
+        expect(availableHeight).toBeGreaterThan(0);
+        expect(availableHeight).toBeLessThanOrEqual(200);
+      });
+    } finally {
+      Reflect.deleteProperty(html, "clientWidth");
+      Reflect.deleteProperty(html, "clientHeight");
+    }
+  });
 });
