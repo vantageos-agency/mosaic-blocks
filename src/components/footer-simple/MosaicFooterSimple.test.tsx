@@ -57,3 +57,31 @@ describe("MosaicFooterSimple", () => {
     expect(screen.getByText("Twitter")).toBeDefined();
   });
 });
+
+/** Every class token carrying a literal OKLCH colour, across the whole rendered tree. */
+function oklchClassTokens(root: ParentNode): string[] {
+  const elements = Array.from(root.querySelectorAll("[class]"));
+  // Positive control: the scan saw real elements, so an empty result is a measurement.
+  expect(elements.length).toBeGreaterThan(0);
+  // getAttribute, not .className: an <svg> className is an SVGAnimatedString.
+  return elements.flatMap((el) =>
+    (el.getAttribute("class") ?? "").split(/\s+/).filter((token) => token.includes("oklch(")),
+  );
+}
+
+describe("MosaicFooterSimple — theme tokens (no literal OKLCH)", () => {
+  it("paints every element with theme tokens, never a literal OKLCH colour", () => {
+    const { container } = render(
+      <MosaicFooterSimple
+        columns={[{ id: "c1", heading: "Product", links: [{ label: "Features", href: "#f" }] }]}
+        legal="© 2026 Mosaic"
+        logo={<span>Logo</span>}
+        social={[{ label: "Twitter", href: "https://x.com" }]}
+      />,
+    );
+    expect(oklchClassTokens(container)).toEqual([]);
+    expect(container.querySelector("footer")?.getAttribute("class")).toMatch(
+      /(?:^|\s)border-border(?:\s|$)/,
+    );
+  });
+});

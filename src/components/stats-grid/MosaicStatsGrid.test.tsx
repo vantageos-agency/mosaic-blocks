@@ -32,3 +32,30 @@ describe("MosaicStatsGrid", () => {
     expect(screen.getByText("Countries")).toBeDefined();
   });
 });
+
+/** Every class token carrying a literal OKLCH colour, across the whole rendered tree. */
+function oklchClassTokens(root: ParentNode): string[] {
+  const elements = Array.from(root.querySelectorAll("[class]"));
+  // Positive control: the scan saw real elements, so an empty result is a measurement.
+  expect(elements.length).toBeGreaterThan(0);
+  // getAttribute, not .className: an <svg> className is an SVGAnimatedString.
+  return elements.flatMap((el) =>
+    (el.getAttribute("class") ?? "").split(/\s+/).filter((token) => token.includes("oklch(")),
+  );
+}
+
+describe("MosaicStatsGrid — theme tokens (no literal OKLCH)", () => {
+  it("paints every element with theme tokens, never a literal OKLCH colour", () => {
+    const { container } = render(
+      <MosaicStatsGrid
+        stats={[{ label: "Users", value: "10K+" }]}
+        heading="By the numbers"
+        subtext="Sub"
+      />,
+    );
+    expect(oklchClassTokens(container)).toEqual([]);
+    expect(screen.getByText("10K+").getAttribute("class")).toMatch(
+      /(?:^|\s)text-foreground(?:\s|$)/,
+    );
+  });
+});
