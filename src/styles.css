@@ -3,7 +3,7 @@
 /* ui-sdk cascade layer (behaviours of @ui-sdk/core need it: a hidden part stays hidden). Only layer.css — never web.css, whose global rules (a, color-scheme) would restyle the host. Hosts that want the layer declared before Tailwind's own layers import "@ui-sdk/core/layer.css" first in their global stylesheet. */
 @import "@ui-sdk/core/layer.css";
 
-/* Values sourced from @vantageos/mosaic-tokens (canonical + unprefixed alias layer) — no literal duplication. See analysis/mosaic-tokens-inventory-2026-07-17.md */
+/* Values sourced from @vantageos/mosaic-tokens (canonical + unprefixed alias layer) — no literal duplication. The value-by-value consumption is recorded in commit f9e03b9 (PR #133). */
 @import "@vantageos/mosaic-tokens/css";
 @import "@vantageos/mosaic-tokens/css/aliases";
 

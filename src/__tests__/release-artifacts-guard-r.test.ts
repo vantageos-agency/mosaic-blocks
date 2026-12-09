@@ -140,7 +140,7 @@ describe("release-artifacts-guard: r/*.json is derived, never hand-typed", () =>
       `${JSON.stringify({ name: "@scope/fx", version: "1.0.1-alpha" }, null, 2)}\n`,
     );
     write(root, "src/b/B.tsx", "export const X = 3;\n");
-    // r/ regenerated against the OLD version would be stale; here r/a.json is touched by hand.
+    // r/ regenerated against the OLD version would be stale; here the fixture's item a.json is touched by hand.
     const p = join(root, "r/a.json");
     writeFileSync(p, `${readFileSync(p, "utf8")} `);
     commit(root, "bump without regenerating r/");

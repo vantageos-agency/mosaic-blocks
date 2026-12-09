@@ -83,7 +83,7 @@ export function loadRegistry() {
 // the dependency, refuse what cannot be mapped).
 //
 // Every file is flattened to `components/ui/<basename>`, so a specifier that
-// crosses item directories (`../device-provider/X.js`) cannot resolve once
+// crosses item directories (`../<item>/<file>.js`) cannot resolve once
 // installed. Files carry no `target`, so the CLI flattens them into the consumer's
 // ui alias and the consumer's components.json aliases remain authoritative.
 // Instead the generator rewrites each cross-item import to the alias form the
