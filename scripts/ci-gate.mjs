@@ -64,9 +64,11 @@
  *    straight with --unshallow. A guard never fails on "no merge base".
  *
  * ── CHECKOUT. The steps run on a detached HEAD at the commit already checked out
- *    (--head), as CI's checkout of a PR is: a checkout left on a branch makes the
- *    guard probes, which clone it and fetch `+refs/heads/*:refs/heads/*`, hit
- *    "refusing to fetch into branch ... checked out". A tracked file with
+ *    (--head), as CI's checkout of a PR is. It does not by itself let a probe that
+ *    clones the checkout fetch `+refs/heads/*:refs/heads/*`: `git clone` of a
+ *    detached checkout still checks out the branch pointing at that commit, and
+ *    the fetch into it is refused — the probes fetch with --update-head-ok for
+ *    that, and exit 2 when the fetch fails. A tracked file with
  *    uncommitted changes refuses (exit 2) before anything moves. The caller's
  *    branch (or detached sha) is restored at the end — after a failing step, a
  *    refusal, or SIGINT/SIGTERM/SIGHUP (exit 128+n); a restore that fails is
@@ -335,9 +337,8 @@ export function checkoutDepth(job) {
 /**
  * Put the checkout on a detached HEAD at the commit it already sits on, and
  * return what restoreCheckout needs to give it back. CI's own checkout of a PR is
- * a detached HEAD; a checkout left on a branch makes every probe that clones it
- * and fetches `+refs/heads/*:refs/heads/*` hit "refusing to fetch into branch
- * ... checked out". Same commit, so no measured content changes. A tracked file
+ * a detached HEAD (see the CHECKOUT note in the header for what this does NOT
+ * fix on its own). Same commit, so no measured content changes. A tracked file
  * with uncommitted changes refuses (exit 2): the run never puts a user change at risk.
  */
 export function detachCheckout(root) {

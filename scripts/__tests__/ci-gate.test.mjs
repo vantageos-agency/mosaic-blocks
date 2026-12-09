@@ -378,11 +378,12 @@ describe("ci-gate `if:` compares strings as GitHub does (case-insensitively)", (
 });
 
 describe("ci-gate runs the steps on a detached HEAD and gives the caller its checkout back", () => {
-  // The guard probes `git clone` the checkout and then fetch every ref of it
-  // (`+refs/heads/*:refs/heads/*` with `+refs/remotes/origin/*`). From a checkout
-  // that sits on a branch, the clone checks that branch out and git refuses the
-  // whole fetch ("refusing to fetch into branch ... checked out"), so origin/main
-  // never reaches the clone. This step is that probe's setup, strict: no `|| true`.
+  // The guard probes' setup, strict (no `|| true`): `git clone` the checkout, then
+  // fetch every ref of it with --update-head-ok. The clone needs origin/main, which
+  // exists only as a remote-tracking ref of a PR-branch checkout. Detaching alone
+  // would not let the probes' old fetch through: `git clone` of a detached checkout
+  // checks out the branch that points at the same commit, and the fetch into it is
+  // refused — see "the guard probes' own fetch" below.
   const CLONE_STEP = `
 jobs:
   ci:
@@ -393,7 +394,7 @@ jobs:
           src="$PWD"
           clone="$(mktemp -d)/clone"
           git clone --quiet "$src" "$clone"
-          git -C "$clone" fetch --quiet "$src" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*'
+          git -C "$clone" fetch --quiet --update-head-ok "$src" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*'
           echo "CLONE-ORIGIN-MAIN=$(git -C "$clone" rev-parse --verify origin/main)"
           if git symbolic-ref -q HEAD >/dev/null; then echo STEP-SAW-BRANCH; else echo STEP-SAW-DETACHED; fi
 `;
@@ -559,7 +560,7 @@ describe("the guard probes' own fetch, run from a clone of a checkout on a branc
   const FETCH = /git -C "\$CLONE" fetch [^;\n]*/g;
   const probes = spawnSync(
     "git",
-    ["grep", "-l", "-E", "git -C \"\\$CLONE\" fetch", "--", "scripts/tests/"],
+    ["grep", "-l", "-E", 'git -C "\\$CLONE" fetch', "--", "scripts/tests/"],
     { cwd: REPO_ROOT, encoding: "utf8" },
   )
     .stdout.split("\n")
@@ -593,5 +594,26 @@ describe("the guard probes' own fetch, run from a clone of a checkout on a branc
       expect(`${cmd} -> exit ${r.status} ${r.stderr}`).toBe(`${cmd} -> exit 0 `);
     }
     expect(git(clone, ["rev-parse", "--verify", "origin/main"])).toBe(base);
+  });
+
+  it("why the probes carry the fix: the old fetch is refused from a clone of a branch checkout, and from a clone of a DETACHED one too", () => {
+    const OLD = `git -C "$CLONE" fetch --quiet "$SOURCE_REPO" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*'`;
+    const root = mkdtempSync(join(tmpdir(), "ci-gate-probe-old-fetch-"));
+    const src = join(root, "src");
+    mkdirSync(src);
+    git(src, ["init", "-q", "-b", "feature"]);
+    git(src, ["update-ref", "refs/remotes/origin/main", commit(src, "a.txt", "chore: base")]);
+    const head = commit(src, "b.txt", "feat: on the branch");
+    for (const detached of [false, true]) {
+      if (detached) git(src, ["checkout", "-q", "--detach", head]);
+      const clone = join(root, `clone-${detached}`);
+      git(root, ["clone", "-q", src, clone]);
+      const r = spawnSync("bash", ["-c", OLD], {
+        encoding: "utf8",
+        env: { ...process.env, CLONE: clone, SOURCE_REPO: join(src, ".git") },
+      });
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toMatch(/refusing to fetch into branch/);
+    }
   });
 });
