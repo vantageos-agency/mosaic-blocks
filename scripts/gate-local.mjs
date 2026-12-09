@@ -406,15 +406,20 @@ export function buildPlan(yamlText, opts = {}) {
       const pre = PRECONDITIONS.find((p) => p.applies({ expanded }));
       const precondition = pre ? { id: pre.id, need: pre.attach({ job, where }) } : null;
       const rule = SKIP_RULES.find((r) => r.test(rctx));
-      let skip = rule ? { rule: rule.id, reason: rule.reason(rctx) } : null;
-      let finalRun = skip
+      const ruleSkip = rule ? { rule: rule.id, reason: rule.reason(rctx) } : null;
+      let skip = ruleSkip;
+      const rewrittenRun = skip
         ? run
         : SKIP_RULES.reduce((r, rl) => (rl.rewrite ? rl.rewrite({ ...rctx, run: r }) : r), run);
+      let finalRun = rewrittenRun;
       let finalEnv = env;
-      if (!skip) {
+      const conditions = [job.if, step.if].filter((c) => c !== undefined).map(String);
+      // `deferEvent`: the caller evaluates `if:` and `${{ }}` against ONE event it
+      // was told (ci-gate.mjs); this reader then only exposes them, raw.
+      if (!skip && !opts.deferEvent) {
         // Evaluate job `if` and step `if` under each emulated event; first event that
         // satisfies both supplies the `${{ }}` values for this step.
-        const conds = [job.if, step.if].filter((c) => c !== undefined).map(String);
+        const conds = conditions;
         try {
           let ctx = contexts[0] ?? {};
           if (conds.length > 0) {
@@ -449,6 +454,12 @@ export function buildPlan(yamlText, opts = {}) {
         cwd: step["working-directory"] ?? defaults["working-directory"] ?? ".",
         skip,
         precondition,
+        // Raw, before any event evaluation: the SKIP_RULES verdict alone, the
+        // job+step `if:` strings, and run/env with their `${{ }}` untouched.
+        ruleSkip,
+        conditions,
+        rawRun: rewrittenRun,
+        rawEnv: { ...baseEnv, ...env },
       };
     });
     plan.push({ jobId, jobName: String(job.name ?? jobId), steps });

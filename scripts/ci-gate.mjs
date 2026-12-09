@@ -1,68 +1,377 @@
 #!/usr/bin/env node
 /**
  * ci-gate.mjs — the review gate command: every step of the gate job of
- * .github/workflows/ci.yml (job `ci`, "Gates"), in order, in one run.
+ * .github/workflows/ci.yml (job `ci`, "Gates"), in order, in one run, AS ONE
+ * NAMED CI EVENT WOULD RUN IT.
  *
  * GitHub Actions is off on this repository, so the gate runs in a Boat sandbox
  * and reviewers run and cite THIS command (`pnpm ci:gate`).
  *
  * NO STEP LIST LIVES HERE. The steps are read from ci.yml at run time through
- * scripts/gate-local.mjs (`buildPlan`), the parser that already reads that
- * workflow: a step added to, removed from or renamed in the gate job is in the
- * next run with no edit to this file, so the two cannot drift. Anything in the
+ * scripts/gate-local.mjs (`buildPlan`, with `deferEvent`), the parser that
+ * already reads that workflow: a step added to, removed from or renamed in the
+ * gate job is in the next run with no edit to this file. Anything in the
  * workflow that parser cannot interpret refuses (exit 2), naming it.
+ *
+ * ── THE EVENT. A run reproduces exactly one CI event, and the reviewer names it:
+ *
+ *   pnpm ci:gate --event pull_request --pr <n>
+ *       head/base sha and title from `gh pr view <n> --json headRefOid,baseRefOid,title`;
+ *       github.ref = refs/pull/<n>/merge
+ *   pnpm ci:gate --event pull_request --base <sha> --head <sha> --title <str>
+ *       the same values given explicitly (where `gh` is absent, e.g. in Boat);
+ *       github.ref is then NOT known — an `if:` or step that reads it refuses
+ *   pnpm ci:gate --event push --ref refs/heads/main
+ *
+ * No `--event`: exit 2 with the usage line. --head must be the checked-out
+ * HEAD (exit 2 otherwise). Other flags: --workflow <file>, --install-browsers,
+ * --list (print the plan, run nothing, fetch nothing).
+ *
+ * ── `if:` GRAMMAR — DERIVED from the gate job of ci.yml
+ *    (`grep -n 'if:' .github/workflows/ci.yml`, job `ci` only — the
+ *    derive-release-artifacts job is not part of this gate):
+ *      github.event_name == 'pull_request'
+ *      github.event_name == 'push' && github.ref == 'refs/heads/main'
+ *    Implemented exactly that: `<path> == '<literal>'` joined by `&&`, evaluated
+ *    left to right with short-circuit, `<path>` in CONTEXT_PATHS below. Any other
+ *    form (`!=`, `||`, `!`, parentheses, a function, a bare path, another
+ *    context) -> exit 2 naming the step and the expression. A false condition
+ *    prints `SKIPPED <name> — if: <expr> is false for event <e>`.
+ *
+ * ── `${{ }}` REFERENCES — DERIVED from the gate job of ci.yml
+ *    (`grep -on '\${{[^}]*}}' .github/workflows/ci.yml`, job `ci` only):
+ *      github.event.pull_request.head.sha
+ *      github.event.pull_request.base.sha
+ *      github.event.pull_request.title
+ *    plus the two paths the `if:` set reads (github.event_name, github.ref).
+ *    Substituted in the run and env of every step that runs. A reference outside
+ *    CONTEXT_PATHS in a step the SKIP_RULES did not already skip -> exit 2 naming
+ *    it; a known reference the event was not given (e.g. the PR title under
+ *    `push`) in a step that runs -> exit 2 naming it.
+ *
+ * ── HISTORY. Before any step runs: `origin/main` must exist, the PR base sha
+ *    must be present, HEAD must share a merge base with origin/main and with the
+ *    base, and every `*_REF` env value a running step receives (the guards' base
+ *    and head refs, `HEAD^`) must resolve to a commit. If not, it fetches main
+ *    (and the head and base shas) from the repository's own remote — `git remote
+ *    get-url origin`, else package.json `repository` — at --depth 50, 200, 1000,
+ *    5000, then --unshallow (a complete repository gets one full fetch, never a
+ *    --depth that would make it shallow). Still missing -> exit 2 naming the refs.
+ *    A guard never fails on "no merge base".
  *
  * OUTPUT, one line per step of the job, in workflow order:
  *   STEP <n> <name> exit=<code>     the step ran; <code> is its exit status
- *   SKIPPED <name> — <reason>       the step did not run; the reason is
- *                                   gate-local's SKIP_RULES (an action, a
- *                                   secret, a CI-only event) or a missing host
- *                                   prerequisite (PRECONDITIONS: browsers)
+ *   SKIPPED <name> — <reason>       an `if:` false for the event, a SKIP_RULE of
+ *                                   gate-local (an action, a secret...), or a
+ *                                   missing host prerequisite (browsers)
  * then `CI-GATE: <passed>/<total> steps passed`, total = every step of the job.
  * A failing step does not stop the run: every step runs.
  *
  * EXIT: 1 if any step failed; else 2 if a step could not run for a missing host
- * prerequisite (the gate cannot judge that step); else 0. A step skipped by a
- * SKIP_RULE (no local equivalent by construction) does not change the exit.
- *
- * Usage:
- *   pnpm ci:gate [--base <ref>] [--workflow <file>] [--install-browsers]
- *   --base defaults to origin/main (the PR-conditioned guards diff against it).
+ * prerequisite, or the run refused (bad arguments, an expression outside the
+ * grammar, a missing input, unreachable history); else 0. A step skipped by its
+ * `if:` or by a SKIP_RULE does not change the exit.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GateLocalError, PRECONDITIONS, buildPlan, emulatedEvents } from "./gate-local.mjs";
+import { GateLocalError, PRECONDITIONS, buildPlan } from "./gate-local.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const GATE_JOB = "ci";
 
+/** Every context path an `if:` or a `${{ }}` may read — see the header for its derivation. */
+export const CONTEXT_PATHS = [
+  "github.event_name",
+  "github.ref",
+  "github.event.pull_request.head.sha",
+  "github.event.pull_request.base.sha",
+  "github.event.pull_request.title",
+];
+
+const USAGE =
+  "usage: pnpm ci:gate --event pull_request (--pr <n> | --base <sha> --head <sha> --title <str>) " +
+  "| --event push --ref refs/heads/main   [--workflow <file>] [--install-browsers] [--list]";
+
+const MAIN_REFSPEC = "+refs/heads/main:refs/remotes/origin/main";
+const DEPTHS = [50, 200, 1000, 5000];
+const SHA = /^[0-9a-f]{40}$/;
+
 function parseArgs(argv) {
-  const opts = {
-    base: "origin/main",
-    workflow: ".github/workflows/ci.yml",
-    installBrowsers: false,
-  };
+  const opts = { workflow: ".github/workflows/ci.yml", installBrowsers: false, list: false };
+  const valued = new Set(["--event", "--pr", "--base", "--head", "--title", "--ref", "--workflow"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--install-browsers") opts.installBrowsers = true;
-    else if (a === "--base" || a === "--workflow") {
+    else if (a === "--list") opts.list = true;
+    else if (valued.has(a)) {
       const v = argv[i + 1];
-      if (!v || v.startsWith("--")) throw new GateLocalError(`${a} needs a value`);
+      if (v === undefined || (v.startsWith("--") && a !== "--title")) {
+        throw new GateLocalError(`${a} needs a value — ${USAGE}`);
+      }
       opts[a.slice(2)] = v;
       i++;
-    } else throw new GateLocalError(`unknown argument: ${a}`);
+    } else throw new GateLocalError(`unknown argument: ${a} — ${USAGE}`);
   }
   return opts;
 }
 
+const git = (args, root, { allowFail = false } = {}) => {
+  const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  if (r.status !== 0 && !allowFail) {
+    throw new GateLocalError(`git ${args.join(" ")} failed: ${(r.stderr || "").trim()}`);
+  }
+  return { ok: r.status === 0, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+};
+
+/** The event context, from the flags (and `gh` for --pr). Refuses an incomplete or mixed form. */
+export function eventContext(opts, root = REPO_ROOT) {
+  const { event } = opts;
+  if (event === undefined) {
+    throw new GateLocalError(`name the CI event this run reproduces — ${USAGE}`);
+  }
+  if (event === "push") {
+    for (const f of ["pr", "base", "head", "title"]) {
+      if (opts[f] !== undefined)
+        throw new GateLocalError(`--${f} is a pull_request flag — ${USAGE}`);
+    }
+    if (opts.ref === undefined) throw new GateLocalError(`--event push needs --ref — ${USAGE}`);
+    if (!opts.ref.startsWith("refs/")) {
+      throw new GateLocalError(`--ref must be a full ref (refs/heads/...), got \`${opts.ref}\``);
+    }
+    return { event, ctx: { "github.event_name": "push", "github.ref": opts.ref } };
+  }
+  if (event !== "pull_request") {
+    throw new GateLocalError(`unknown --event \`${event}\` — ${USAGE}`);
+  }
+  if (opts.ref !== undefined) throw new GateLocalError(`--ref is a push flag — ${USAGE}`);
+  let head;
+  let base;
+  let title;
+  let ref;
+  const explicit = ["base", "head", "title"].filter((f) => opts[f] !== undefined);
+  if (opts.pr !== undefined) {
+    if (explicit.length > 0) {
+      throw new GateLocalError(
+        `--pr and --${explicit.join("/--")} are two forms; give one — ${USAGE}`,
+      );
+    }
+    if (!/^[1-9]\d*$/.test(opts.pr))
+      throw new GateLocalError(`--pr must be a PR number, got \`${opts.pr}\``);
+    const r = spawnSync("gh", ["pr", "view", opts.pr, "--json", "headRefOid,baseRefOid,title"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    if (r.status !== 0) {
+      throw new GateLocalError(
+        `\`gh pr view ${opts.pr} --json headRefOid,baseRefOid,title\` failed (${r.error?.message ?? `exit ${r.status}`}: ${(r.stderr || "").trim()}) — where gh is absent use --base/--head/--title`,
+      );
+    }
+    let pr;
+    try {
+      pr = JSON.parse(r.stdout);
+    } catch {
+      throw new GateLocalError(
+        `\`gh pr view ${opts.pr}\` did not print JSON: ${r.stdout.slice(0, 200)}`,
+      );
+    }
+    ({ headRefOid: head, baseRefOid: base, title } = pr);
+    if (typeof title !== "string")
+      throw new GateLocalError(`\`gh pr view ${opts.pr}\` gave no title`);
+    ref = `refs/pull/${opts.pr}/merge`;
+  } else {
+    const missing = ["base", "head", "title"].filter((f) => opts[f] === undefined);
+    if (missing.length > 0) {
+      throw new GateLocalError(
+        `--event pull_request needs --pr <n>, or all of --base/--head/--title (missing: ${missing.map((m) => `--${m}`).join(", ")}) — ${USAGE}`,
+      );
+    }
+    ({ head, base, title } = opts);
+  }
+  for (const [flag, v] of [
+    ["head", head],
+    ["base", base],
+  ]) {
+    if (!SHA.test(String(v)))
+      throw new GateLocalError(`${flag} must be a 40-hex commit sha, got \`${v}\``);
+  }
+  const ctx = {
+    "github.event_name": "pull_request",
+    "github.event.pull_request.head.sha": head,
+    "github.event.pull_request.base.sha": base,
+    "github.event.pull_request.title": title,
+  };
+  if (ref !== undefined) ctx["github.ref"] = ref;
+  return { event, ctx, head, base };
+}
+
+const C = String.raw`([A-Za-z_][\w.-]*)\s*==\s*'([^']*)'`;
+const IF_GRAMMAR = new RegExp(String.raw`^\s*${C}(?:\s*&&\s*${C})*\s*$`);
+const GRAMMAR_TEXT = `\`<path> == '<literal>'\` joined by \`&&\`, <path> one of ${CONTEXT_PATHS.join(", ")}`;
+
+/** true/false for one `if:` under ctx; refuses anything outside the derived grammar. */
+export function evalIf(raw, ctx, where, event) {
+  const expr = raw.trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, "$1");
+  if (!IF_GRAMMAR.test(expr)) {
+    throw new GateLocalError(
+      `${where}: \`if: ${raw}\` is outside the grammar ci:gate evaluates (${GRAMMAR_TEXT})`,
+    );
+  }
+  for (const [, path, literal] of expr.matchAll(new RegExp(C, "g"))) {
+    if (!CONTEXT_PATHS.includes(path)) {
+      throw new GateLocalError(
+        `${where}: \`if: ${raw}\` reads \`${path}\`, outside the grammar ci:gate evaluates (${GRAMMAR_TEXT})`,
+      );
+    }
+    if (!(path in ctx)) {
+      throw new GateLocalError(
+        `${where}: \`if: ${raw}\` needs \`${path}\`, which event ${event} was not given (with pull_request, --pr <n> supplies github.ref)`,
+      );
+    }
+    if (ctx[path] !== literal) return false;
+  }
+  return true;
+}
+
+const REF = /\$\{\{\s*([^}]*?)\s*\}\}/g;
+
+/** Every `${{ }}` reference in a step's run and env must be a CONTEXT_PATH. */
+function assertKnownRefs(step, where) {
+  for (const text of [step.rawRun, ...Object.values(step.rawEnv)]) {
+    for (const [, path] of String(text).matchAll(REF)) {
+      if (!CONTEXT_PATHS.includes(path)) {
+        throw new GateLocalError(
+          `${where}: \`\${{ ${path} }}\` is not a reference ci:gate supplies (known: ${CONTEXT_PATHS.join(", ")})`,
+        );
+      }
+    }
+  }
+}
+
+function substitute(text, ctx, where, event) {
+  return String(text).replace(REF, (_, path) => {
+    if (!(path in ctx)) {
+      throw new GateLocalError(
+        `${where}: needs \`\${{ ${path} }}\`, which event ${event} was not given`,
+      );
+    }
+    return String(ctx[path]);
+  });
+}
+
+/** Decide every step of the job for this event, before anything runs. */
+export function resolveJob(job, { event, ctx }) {
+  return job.steps.map((step) => {
+    const where = `step ${step.index} \`${step.name}\``;
+    const falseIf = step.conditions.find((c) => !evalIf(c, ctx, where, event));
+    if (falseIf !== undefined) {
+      return { ...step, verdict: "skip", reason: `if: ${falseIf} is false for event ${event}` };
+    }
+    if (step.ruleSkip) return { ...step, verdict: "skip", reason: step.ruleSkip.reason };
+    assertKnownRefs(step, where);
+    return {
+      ...step,
+      verdict: "run",
+      run: substitute(step.rawRun, ctx, where, event),
+      env: Object.fromEntries(
+        Object.entries(step.rawEnv).map(([k, v]) => [k, substitute(v, ctx, where, event)]),
+      ),
+    };
+  });
+}
+
+/** The repository's own remote: `origin`, else package.json `repository`. */
+export function remoteUrl(root) {
+  const r = git(["remote", "get-url", "origin"], root, { allowFail: true });
+  if (r.ok && r.out) return r.out;
+  const pkg = resolve(root, "package.json");
+  if (existsSync(pkg)) {
+    const repo = JSON.parse(readFileSync(pkg, "utf8")).repository;
+    const url = typeof repo === "string" ? repo : repo?.url;
+    if (typeof url === "string" && url) return url.replace(/^git\+/, "");
+  }
+  throw new GateLocalError(
+    "cannot fetch the missing history: no `origin` remote and no package.json `repository` url",
+  );
+}
+
+/** What is missing for the guards to diff; [] when nothing is. */
+function historyGaps(root, { base, refValues }) {
+  const sha = (x) => {
+    const r = git(["rev-parse", "--verify", "-q", `${x}^{commit}`], root, { allowFail: true });
+    return r.ok ? r.out : null;
+  };
+  const head = sha("HEAD");
+  const gaps = [];
+  const main = sha("refs/remotes/origin/main");
+  if (!main) gaps.push("origin/main does not exist");
+  else if (!git(["merge-base", main, head], root, { allowFail: true }).ok) {
+    gaps.push(`no merge base between origin/main (${main}) and HEAD (${head})`);
+  }
+  if (base) {
+    if (!sha(base)) gaps.push(`PR base ${base} is not in this checkout`);
+    else if (!git(["merge-base", base, head], root, { allowFail: true }).ok) {
+      gaps.push(`no merge base between PR base (${base}) and HEAD (${head})`);
+    }
+  }
+  for (const [value, who] of refValues) {
+    if (!sha(value)) gaps.push(`\`${value}\` (${who}) does not resolve to a commit`);
+  }
+  return gaps;
+}
+
+/** Fetch until historyGaps is empty, or refuse naming what is still missing. */
+export function ensureHistory(root, { base, refValues }, log = console.log) {
+  let gaps = historyGaps(root, { base, refValues });
+  if (gaps.length === 0) return;
+  const url = remoteUrl(root);
+  const head = git(["rev-parse", "HEAD"], root).out;
+  const wants = [head, ...(base ? [base] : [])];
+  const fetch = (args) => git(["fetch", "-q", "--no-tags", ...args], root, { allowFail: true });
+  const shallow = () => git(["rev-parse", "--is-shallow-repository"], root).out === "true";
+  const attempts = [];
+  if (!shallow()) {
+    const r = fetch([url, MAIN_REFSPEC]);
+    attempts.push(`full fetch of main${r.ok ? "" : ` failed: ${r.err}`}`);
+  } else {
+    for (const depth of [...DEPTHS, "unshallow"]) {
+      if (depth === "unshallow") {
+        const r = shallow()
+          ? fetch(["--unshallow", url, MAIN_REFSPEC])
+          : fetch([url, MAIN_REFSPEC]);
+        attempts.push(`--unshallow${r.ok ? "" : ` failed: ${r.err}`}`);
+      } else {
+        const r = fetch([`--depth=${depth}`, url, MAIN_REFSPEC]);
+        // The head and base by sha: deepens HEAD's own history too. A sha the
+        // remote does not serve fails here and is named in the refusal below.
+        const shas = wants.map((w) => [w, fetch([`--depth=${depth}`, url, w])]);
+        attempts.push(
+          `--depth=${depth}${r.ok ? "" : ` main failed: ${r.err}`}${shas
+            .filter(([, s]) => !s.ok)
+            .map(([w, s]) => `; ${w} failed: ${s.err}`)
+            .join("")}`,
+        );
+      }
+      gaps = historyGaps(root, { base, refValues });
+      if (gaps.length === 0) break;
+    }
+  }
+  gaps = historyGaps(root, { base, refValues });
+  log(`HISTORY: fetched from ${url} (${attempts.join(" | ")})`);
+  if (gaps.length > 0) {
+    throw new GateLocalError(
+      `history the guards need is still missing after fetching from ${url}: ${gaps.join("; ")}`,
+    );
+  }
+}
+
 function main(argv) {
   const opts = parseArgs(argv);
-  const { base, contexts } = emulatedEvents({ base: opts.base, root: REPO_ROOT });
+  const ev = eventContext(opts);
   const plan = buildPlan(readFileSync(resolve(REPO_ROOT, opts.workflow), "utf8"), {
-    contexts,
-    base,
+    deferEvent: true,
+    base: ev.base ?? "origin/main",
     installBrowsers: opts.installBrowsers,
     scriptsFor: (cwd) => {
       const pkg = resolve(REPO_ROOT, cwd, "package.json");
@@ -75,13 +384,48 @@ function main(argv) {
       `${opts.workflow} has no job \`${GATE_JOB}\` (jobs: ${plan.map((j) => j.jobId).join(", ")})`,
     );
   }
+  const steps = resolveJob(job, ev);
+
+  if (ev.head !== undefined) {
+    const head = git(["rev-parse", "HEAD"], REPO_ROOT).out;
+    if (head !== ev.head) {
+      throw new GateLocalError(
+        `the PR head is ${ev.head} but the checked-out HEAD is ${head} — check out the PR head first`,
+      );
+    }
+  }
+  console.log(
+    `EVENT: ${ev.event} ${Object.entries(ev.ctx)
+      .filter(([k]) => k !== "github.event_name")
+      .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
+      .join(" ")}`,
+  );
+
+  if (opts.list) {
+    for (const s of steps) {
+      if (s.verdict === "skip") console.log(`SKIPPED ${s.name} — ${s.reason}`);
+      else console.log(`WOULD RUN STEP ${s.index} ${s.name}`);
+    }
+    return 0;
+  }
+
+  const refValues = new Map();
+  for (const s of steps) {
+    if (s.verdict !== "run") continue;
+    for (const [k, v] of Object.entries(s.env)) {
+      // DECLARED DIVERGENCE: a git ref is recognised by its env NAME (`*_REF`, the
+      // guards' convention); a ref passed under another name is not checked here.
+      if (k.endsWith("_REF") && !refValues.has(v)) refValues.set(v, `${k} of step ${s.index}`);
+    }
+  }
+  ensureHistory(REPO_ROOT, { base: ev.base, refValues });
 
   let passed = 0;
   const failed = [];
   const couldNotRun = [];
-  for (const step of job.steps) {
-    if (step.skip) {
-      console.log(`SKIPPED ${step.name} — ${step.skip.reason}`);
+  for (const step of steps) {
+    if (step.verdict === "skip") {
+      console.log(`SKIPPED ${step.name} — ${step.reason}`);
       continue;
     }
     if (step.precondition) {
@@ -105,19 +449,21 @@ function main(argv) {
     else failed.push(`${step.index} ${step.name}`);
   }
 
-  console.log(`\nCI-GATE: ${passed}/${job.steps.length} steps passed`);
+  console.log(`\nCI-GATE: ${passed}/${steps.length} steps passed`);
   for (const f of failed) console.log(`  FAILED: STEP ${f}`);
   for (const c of couldNotRun) console.log(`  COULD-NOT-RUN: ${c}`);
   if (failed.length > 0) return 1;
   return couldNotRun.length > 0 ? 2 : 0;
 }
 
-try {
-  process.exit(main(process.argv.slice(2)));
-} catch (err) {
-  if (err instanceof GateLocalError) {
-    console.error(`ci:gate REFUSES TO RUN — ${err.message}`);
-    process.exit(2);
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    process.exit(main(process.argv.slice(2)));
+  } catch (err) {
+    if (err instanceof GateLocalError) {
+      console.error(`ci:gate REFUSES TO RUN — ${err.message}`);
+      process.exit(2);
+    }
+    throw err;
   }
-  throw err;
 }
