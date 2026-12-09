@@ -129,10 +129,12 @@ export function MosaicNavbar({
       >
         <div
           className={cn(
-            "flex flex-row items-center justify-between gap-4 rounded-full border border-[oklch(0.9_0.005_250)] p-2 transition-all duration-300",
+            "flex flex-row items-center justify-between gap-4 rounded-full border border-border p-2 text-foreground transition-all duration-300",
+            // Kept literal: the shadow tint is black in both themes (a shadow darkens
+            // whatever it falls on) and no shadow token is wired as a utility in src/styles.css.
             isScrolled
-              ? "bg-[oklch(1_0_0_/_0.8)] backdrop-blur-[12px] shadow-[0_4px_20px_-5px_oklch(0_0_0_/_0.1)]"
-              : "bg-[oklch(1_0_0)]",
+              ? "bg-background/80 backdrop-blur-[12px] shadow-[0_4px_20px_-5px_oklch(0_0_0_/_0.1)]"
+              : "bg-background",
           )}
         >
           {/* Logo */}
@@ -145,7 +147,7 @@ export function MosaicNavbar({
                 <a
                   key={link.href}
                   href={link.href}
-                  className="flex flex-row items-center gap-1 font-medium transition-colors hover:text-[oklch(0.6_0.01_250)]"
+                  className="flex flex-row items-center gap-1 font-medium transition-colors hover:text-muted-foreground"
                 >
                   {link.label}
                 </a>
@@ -154,7 +156,7 @@ export function MosaicNavbar({
             {cta && (
               <a
                 href={cta.href}
-                className="inline-flex items-center justify-center rounded-full bg-[oklch(0.15_0.01_250)] px-5 py-2 text-sm font-medium text-[oklch(0.98_0_0)] transition-colors hover:bg-[oklch(0.25_0.01_250)]"
+                className="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
               >
                 {cta.label}
               </a>
@@ -166,7 +168,7 @@ export function MosaicNavbar({
             {cta && (
               <a
                 href={cta.href}
-                className="inline-flex items-center justify-center rounded-full bg-[oklch(0.15_0.01_250)] px-4 py-1.5 text-sm font-medium text-[oklch(0.98_0_0)] transition-colors"
+                className="inline-flex items-center justify-center rounded-full bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground transition-colors"
               >
                 {cta.label}
               </a>
@@ -177,7 +179,7 @@ export function MosaicNavbar({
               aria-expanded={isOpen}
               aria-controls="mosaic-mobile-menu"
               onClick={() => setIsOpen((v) => !v)}
-              className="inline-flex size-9 items-center justify-center rounded-full transition-colors hover:bg-[oklch(0.95_0.005_250)]"
+              className="inline-flex size-9 items-center justify-center rounded-full transition-colors hover:bg-accent hover:text-accent-foreground"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -213,13 +215,13 @@ export function MosaicNavbar({
             id="mosaic-mobile-menu"
             className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden lg:hidden"
           >
-            <div className="flex flex-col gap-2 rounded-2xl border border-[oklch(0.9_0.005_250)] bg-[oklch(1_0_0_/_0.95)] p-4 backdrop-blur-xl">
+            <div className="flex flex-col gap-2 rounded-2xl border border-border bg-popover/95 text-popover-foreground p-4 backdrop-blur-xl">
               {links.map((link) => (
                 <a
                   key={link.href}
                   href={link.href}
                   onClick={() => setIsOpen(false)}
-                  className="flex flex-row items-center justify-between rounded-lg px-4 py-3 font-medium transition-colors hover:bg-[oklch(0.96_0.005_250)]"
+                  className="flex flex-row items-center justify-between rounded-lg px-4 py-3 font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
                 >
                   {link.label}
                 </a>

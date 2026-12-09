@@ -5,7 +5,8 @@
  * Implementation: SVG pattern + CSS animation for "falling" dot effect.
  * Zero extra deps — pure SVG/CSS.
  * Purely decorative: aria-hidden="true".
- * Color via prop (OKLCH string) — no hardcoded branding.
+ * Color via prop (any CSS color) — defaults to the `--border` theme token, so it
+ * follows the light/dark theme; no hardcoded branding.
  */
 
 import * as React from "react";
@@ -19,8 +20,8 @@ export interface MosaicFallingPatternProps {
    */
   density?: number;
   /**
-   * Dot/grid line color (default "oklch(0.85 0.005 250)").
-   * Accepts any CSS color string — use OKLCH for theme-reactive behavior.
+   * Dot/grid line color (default "var(--border)", the subtle-separator theme token).
+   * Accepts any CSS color string — pass a theme token `var(--…)` to follow the theme.
    */
   color?: string;
   /** Animation duration for one full cycle in ms (default 4000) */
@@ -58,13 +59,13 @@ function injectPatternKeyframes() {
  *
  * @example
  * <div className="relative overflow-hidden min-h-96">
- *   <MosaicFallingPattern density={14} color="oklch(0.8 0.05 250)" />
+ *   <MosaicFallingPattern density={14} color="var(--muted-foreground)" />
  *   <YourContent className="relative z-10" />
  * </div>
  */
 export function MosaicFallingPattern({
   density = 12,
-  color = "oklch(0.85 0.005 250)",
+  color = "var(--border)",
   animationDuration = 4000,
   className,
   ref,
@@ -109,7 +110,7 @@ export function MosaicFallingPattern({
             height={`${cellH}%`}
             patternUnits="userSpaceOnUse"
           >
-            <circle cx="50%" cy="50%" r="1.5" fill={color} />
+            <circle cx="50%" cy="50%" r="1.5" style={{ fill: color }} />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill={`url(#mosaic-grid-${uniqueId})`} />

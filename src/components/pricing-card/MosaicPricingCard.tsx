@@ -67,8 +67,8 @@ export function MosaicPricingCard({
       className={cn(
         "flex min-w-72 flex-col gap-6 rounded-2xl border p-8",
         highlighted
-          ? "border-[oklch(0.6_0.15_250_/_0.5)] bg-[oklch(0.97_0.02_250)]"
-          : "border-[oklch(0.9_0.005_250)] bg-[oklch(1_0_0)]",
+          ? "border-primary/50 bg-accent text-accent-foreground"
+          : "border-border bg-card text-card-foreground",
         className,
       )}
     >
@@ -77,15 +77,15 @@ export function MosaicPricingCard({
         className={cn(
           "inline-flex w-fit items-center rounded-sm border px-2.5 py-0.5 text-xs font-semibold",
           highlighted
-            ? "border-transparent bg-[oklch(0.15_0.01_250)] text-[oklch(0.98_0_0)]"
-            : "border-[oklch(0.85_0.01_250)] bg-[oklch(1_0_0)] text-[oklch(0.2_0.01_250)]",
+            ? "border-transparent bg-primary text-primary-foreground"
+            : "border-border bg-card text-card-foreground",
         )}
       >
         {tier}
       </span>
 
       {/* Price */}
-      <p className="text-xl font-semibold text-[oklch(0.12_0.01_250)]">{price}</p>
+      <p className="text-xl font-semibold text-foreground">{price}</p>
 
       {/* CTA */}
       <a
@@ -93,8 +93,8 @@ export function MosaicPricingCard({
         className={cn(
           "inline-flex w-full items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium transition-colors",
           highlighted
-            ? "bg-[oklch(0.15_0.01_250)] text-[oklch(0.98_0_0)] hover:bg-[oklch(0.25_0.01_250)]"
-            : "border border-[oklch(0.75_0.01_250)] bg-transparent text-[oklch(0.15_0.01_250)] hover:bg-[oklch(0.96_0.005_250)]",
+            ? "bg-primary text-primary-foreground hover:bg-primary/90"
+            : "border border-input bg-transparent text-foreground hover:bg-accent hover:text-accent-foreground",
         )}
       >
         {cta.label}
@@ -103,7 +103,7 @@ export function MosaicPricingCard({
       {/* Features */}
       <ul className="flex flex-col gap-2">
         {features.map((feature) => (
-          <li key={feature} className="flex items-center gap-2 text-sm text-[oklch(0.35_0.01_250)]">
+          <li key={feature} className="flex items-center gap-2 text-sm text-foreground">
             {/* Check icon (inline SVG — no lucide-react dep) */}
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -115,7 +115,7 @@ export function MosaicPricingCard({
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="shrink-0 text-[oklch(0.5_0.12_145)]"
+              className="shrink-0 text-success-700"
               aria-hidden="true"
             >
               <polyline points="20 6 9 17 4 12" />

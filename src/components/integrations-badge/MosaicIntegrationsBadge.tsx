@@ -32,11 +32,13 @@ function cn(...classes: (string | undefined | null | false)[]): string {
 
 // ── Shared styles ─────────────────────────────────────────────────────────────
 
+// Kept literal: the shadow tint is black in both themes (a shadow darkens whatever
+// it falls on) and no shadow token is wired as a utility in src/styles.css.
 const badgeClass =
-  "inline-flex items-center gap-2 rounded-full border border-[oklch(0.88_0.01_250)] bg-[oklch(0.98_0.005_250)] px-3 py-1.5 text-sm font-medium text-[oklch(0.25_0.01_250)] shadow-[0_1px_3px_oklch(0_0_0_/_0.06)] transition-colors";
+  "inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm font-medium text-card-foreground shadow-[0_1px_3px_oklch(0_0_0_/_0.06)] transition-colors";
 
 const hoverClass =
-  "hover:border-[oklch(0.8_0.01_250)] hover:bg-[oklch(0.96_0.005_250)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[oklch(0.5_0.15_250)]";
+  "hover:border-input hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 

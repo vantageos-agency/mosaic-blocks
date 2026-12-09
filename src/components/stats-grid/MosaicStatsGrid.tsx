@@ -57,19 +57,19 @@ export function MosaicStatsGrid({ stats, heading, subtext, className, ref }: Mos
       {(heading ?? subtext) && (
         <div className="mb-16 flex flex-col items-center gap-3 px-4 text-center">
           {heading && (
-            <h2 className="text-3xl font-medium tracking-tight text-[oklch(0.12_0.01_250)] sm:text-4xl">
+            <h2 className="text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
               {heading}
             </h2>
           )}
           {subtext && (
-            <p className="max-w-md text-sm text-[oklch(0.5_0.01_250)] sm:text-base">{subtext}</p>
+            <p className="max-w-md text-sm text-muted-foreground sm:text-base">{subtext}</p>
           )}
         </div>
       )}
 
       <div className="mx-auto max-w-5xl px-4">
         <div
-          className="grid grid-cols-1 border-l border-t border-[oklch(0.9_0.005_250)]"
+          className="grid grid-cols-1 border-l border-t border-border"
           style={{
             gridTemplateColumns: `repeat(${Math.min(stats.length, 3)}, minmax(0, 1fr))`,
           }}
@@ -77,12 +77,12 @@ export function MosaicStatsGrid({ stats, heading, subtext, className, ref }: Mos
           {stats.map((stat) => (
             <div
               key={stat.label}
-              className="flex flex-col items-center justify-center border-b border-r border-[oklch(0.9_0.005_250)] py-12 px-6 text-center"
+              className="flex flex-col items-center justify-center border-b border-r border-border py-12 px-6 text-center"
             >
-              <span className="text-3xl font-semibold tracking-tight text-[oklch(0.12_0.01_250)] md:text-4xl tabular-nums">
+              <span className="text-3xl font-semibold tracking-tight text-foreground md:text-4xl tabular-nums">
                 {stat.value}
               </span>
-              <p className="mt-2 text-sm text-[oklch(0.5_0.01_250)]">{stat.label}</p>
+              <p className="mt-2 text-sm text-muted-foreground">{stat.label}</p>
             </div>
           ))}
         </div>

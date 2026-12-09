@@ -61,7 +61,7 @@ function TestimonialCard({ item, featured = false }: TestimonialCardProps) {
   return (
     <article
       className={cn(
-        "flex flex-col gap-4 rounded-xl border border-[oklch(0.9_0.005_250)] bg-[oklch(1_0_0)] p-6",
+        "flex flex-col gap-4 rounded-xl border border-border bg-card text-card-foreground p-6",
         featured && "h-full",
       )}
     >
@@ -74,7 +74,7 @@ function TestimonialCard({ item, featured = false }: TestimonialCardProps) {
           className="h-8 w-auto object-contain grayscale"
         />
       )}
-      <blockquote className="flex-1 text-base leading-relaxed text-[oklch(0.2_0.01_250)]">
+      <blockquote className="flex-1 text-base leading-relaxed text-card-foreground">
         <p>{item.quote}</p>
       </blockquote>
       <footer className="flex items-center gap-3">
@@ -89,14 +89,14 @@ function TestimonialCard({ item, featured = false }: TestimonialCardProps) {
         ) : (
           <div
             aria-hidden="true"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[oklch(0.92_0.02_250)] text-xs font-semibold text-[oklch(0.3_0.02_250)]"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground"
           >
             {getInitials(item.author)}
           </div>
         )}
         <div className="flex flex-col">
-          <span className="text-sm font-medium text-[oklch(0.15_0.01_250)]">{item.author}</span>
-          <span className="text-xs text-[oklch(0.5_0.01_250)]">{item.role}</span>
+          <span className="text-sm font-medium text-card-foreground">{item.author}</span>
+          <span className="text-xs text-muted-foreground">{item.role}</span>
         </div>
       </footer>
     </article>
@@ -130,7 +130,7 @@ export function MosaicTestimonialsGrid({
     <section ref={ref} className={cn("px-4 py-16 mx-auto max-w-6xl", className)}>
       {heading && (
         <div className="mb-12 text-center">
-          <h2 className="text-2xl font-normal tracking-tight text-[oklch(0.12_0.01_250)] md:text-4xl">
+          <h2 className="text-2xl font-normal tracking-tight text-foreground md:text-4xl">
             {heading}
           </h2>
         </div>

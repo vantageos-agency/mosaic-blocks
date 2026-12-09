@@ -89,9 +89,7 @@ export function MosaicLogosGrid({ logos, heading, stagger, className, ref }: Mos
         className,
       )}
     >
-      {heading && (
-        <p className="text-center text-sm font-light text-[oklch(0.5_0.01_250)]">{heading}</p>
-      )}
+      {heading && <p className="text-center text-sm font-light text-muted-foreground">{heading}</p>}
       <div className="flex flex-wrap items-center justify-center gap-6 md:gap-8 lg:gap-12">
         {logos.map((logo, i) => {
           return (
