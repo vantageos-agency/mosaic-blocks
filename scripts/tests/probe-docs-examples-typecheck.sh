@@ -17,6 +17,27 @@
 #   B6 unknown docs-typecheck directive
 #   B7 expect-error directive no error consumes (stale)
 #   B8 unterminated fence
+# Fence-opener forms (MUST_BLOCK, exit 1): a type error injected into a fence
+# whose OPENER is rewritten to one member of the census in the guard's header
+# (CommonMark 0.31.2 §4.5). Origin: Eta's REVISE on PR #219, comment 7555756119,
+# where each of the first five forms dropped a broken example in silence.
+#   F1 uppercase language            ```TSX
+#   F2 info-string meta              ```tsx title="Example.tsx"
+#   F3 fence indented 3 spaces inside a list item
+#   F4 tilde fence                   ~~~tsx ... ~~~
+#   F5 attached meta                 ```tsx{2}
+#   F6 longer backtick run           ````tsx ... ````
+#   F7 space before the info string  ``` tsx
+# Inventory counter (MUST_BLOCK, exit 1): a tsx opener the extractor does not
+# compile is named, never dropped. Origin: same comment.
+#   C1 tsx fence indented 4 spaces (nested list item; not a top-level fence)
+#   C2 language word that only starts with tsx   ```tsx-legacy
+# MUST_REFUSE (exit 2, naming the path; never exit 1, never a stack trace).
+# Origin: same comment, blocker 2.
+#   R1 --docs-root pointing at a directory that does not exist
+#   R2 README.md missing
+#   R3 docs/ missing
+#   R4 a docs/*.md entry that cannot be read as a file
 # MUST_PASS (exit 0):
 #   P1 the clean seed
 #   P2 a real error marked by a matching expect-error directive
@@ -31,6 +52,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 fail=0
 pass_count=0
+case_count=0
 
 seed() {
   local dir="$WORK/$1"
@@ -77,6 +99,7 @@ run_guard() { # dir -> sets OUT, CODE
 expect_block() { # case dir needle...
   local name="$1" dir="$2"
   shift 2
+  case_count=$((case_count + 1))
   run_guard "$dir"
   if [ "$CODE" -ne 1 ]; then
     echo "FAIL $name: expected exit 1, got $CODE"
@@ -99,6 +122,7 @@ expect_block() { # case dir needle...
 expect_pass() { # case dir needle...
   local name="$1" dir="$2"
   shift 2
+  case_count=$((case_count + 1))
   run_guard "$dir"
   if [ "$CODE" -ne 0 ]; then
     echo "FAIL $name: expected exit 0, got $CODE"
@@ -115,6 +139,42 @@ expect_pass() { # case dir needle...
   done
   echo "PASSED $name"
   pass_count=$((pass_count + 1))
+}
+
+expect_refuse() { # case docs-root needle...
+  local name="$1" dir="$2"
+  shift 2
+  case_count=$((case_count + 1))
+  run_guard "$dir"
+  if [ "$CODE" -ne 2 ]; then
+    echo "FAIL $name: expected exit 2, got $CODE"
+    echo "$OUT" | sed 's/^/    /'
+    fail=1
+    return
+  fi
+  if grep -qE '^\s+at |node:internal' <<<"$OUT"; then
+    echo "FAIL $name: exit 2 but output carries a stack trace"
+    echo "$OUT" | sed 's/^/    /'
+    fail=1
+    return
+  fi
+  for needle in "$@"; do
+    if ! grep -qF -- "$needle" <<<"$OUT"; then
+      echo "FAIL $name: exit 2 but output does not name: $needle"
+      echo "$OUT" | sed 's/^/    /'
+      fail=1
+      return
+    fi
+  done
+  echo "REFUSED $name"
+  pass_count=$((pass_count + 1))
+}
+
+# inject_error dir: a type error on docs/fixture.md line 5, inside the fence
+# opened on line 3 and closed on line 17.
+inject_error() {
+  sed -i '4a const __etaProbe: number = "not a number";' "$1/docs/fixture.md"
+  landed "$1/docs/fixture.md" 'const __etaProbe: number = "not a number";' "$2"
 }
 
 # ── MUST_BLOCK ────────────────────────────────────────────────────────────────
@@ -164,6 +224,80 @@ if [ "$(grep -c '^```' "$d/docs/fixture.md")" -ne 1 ]; then
 fi
 expect_block "B8 unterminated fence" "$d" "docs/fixture.md:3" "unterminated"
 
+# ── MUST_BLOCK: fence-opener forms (origin: Eta, PR #219 comment 7555756119) ─
+d="$(seed f1)"; inject_error "$d" F1
+sed -i '3s|^```tsx$|```TSX|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '```TSX' F1
+expect_block "F1 opener \`\`\`TSX" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
+
+d="$(seed f2)"; inject_error "$d" F2
+sed -i '3s|^```tsx$|```tsx title="Example.tsx"|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '```tsx title="Example.tsx"' F2
+expect_block "F2 opener with title meta" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
+
+d="$(seed f3)"; inject_error "$d" F3
+sed -i '2s|^$|1. In a list item:|; 3,18s|^|   |' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '   ```tsx' F3
+landed "$d/docs/fixture.md" '   const __etaProbe' F3
+expect_block "F3 fence indented 3 spaces in a list item" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
+
+d="$(seed f4)"; inject_error "$d" F4
+sed -i '3s|^```tsx$|~~~tsx|; 18s|^```$|~~~|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '~~~tsx' F4
+if [ "$(grep -c '^~~~$' "$d/docs/fixture.md")" -ne 1 ]; then
+  echo "PROBE SETUP FAILURE [F4]: tilde closing fence did not land"
+  exit 2
+fi
+expect_block "F4 tilde fence" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
+
+d="$(seed f5)"; inject_error "$d" F5
+sed -i '3s|^```tsx$|```tsx{2}|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '```tsx{2}' F5
+expect_block "F5 opener with {2} meta" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
+
+d="$(seed f6)"; inject_error "$d" F6
+sed -i '3s|^```tsx$|````tsx|; 18s|^```$|````|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '````tsx' F6
+if [ "$(grep -c '^````$' "$d/docs/fixture.md")" -ne 1 ]; then
+  echo "PROBE SETUP FAILURE [F6]: 4-backtick closing fence did not land"
+  exit 2
+fi
+expect_block "F6 4-backtick fence" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
+
+d="$(seed f7)"; inject_error "$d" F7
+sed -i '3s|^```tsx$|``` tsx|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '``` tsx' F7
+expect_block "F7 space before the info string" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
+
+# ── MUST_BLOCK: inventory counter (origin: Eta, PR #219 comment 7555756119) ───
+d="$(seed c1)"; inject_error "$d" C1
+sed -i '2s|^$|- outer item|; 3,18s|^|    |' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '    ```tsx' C1
+expect_block "C1 tsx opener indented 4 spaces" "$d" "docs/fixture.md:3" "not compiled"
+
+d="$(seed c2)"; inject_error "$d" C2
+sed -i '3s|^```tsx$|```tsx-legacy|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '```tsx-legacy' C2
+expect_block "C2 language word tsx-legacy" "$d" "docs/fixture.md:3" "not compiled"
+
+# ── MUST_REFUSE (origin: Eta, PR #219 comment 7555756119, blocker 2) ─────────
+expect_refuse "R1 --docs-root does not exist" "$WORK/nonexistent-root" "$WORK/nonexistent-root"
+
+d="$(seed r2)"
+mv "$d/README.md" "$d/README.md.moved"
+if [ -e "$d/README.md" ]; then echo "PROBE SETUP FAILURE [R2]: README.md still present"; exit 2; fi
+expect_refuse "R2 README.md missing" "$d" "$d/README.md"
+
+d="$(seed r3)"
+mv "$d/docs" "$d/docs.moved"
+if [ -e "$d/docs" ]; then echo "PROBE SETUP FAILURE [R3]: docs/ still present"; exit 2; fi
+expect_refuse "R3 docs/ missing" "$d" "$d/docs"
+
+d="$(seed r4)"
+mkdir "$d/docs/broken.md"
+if [ ! -d "$d/docs/broken.md" ]; then echo "PROBE SETUP FAILURE [R4]: docs/broken.md not a directory"; exit 2; fi
+expect_refuse "R4 unreadable docs entry" "$d" "$d/docs/broken.md"
+
 # ── MUST_PASS ─────────────────────────────────────────────────────────────────
 d="$(seed p1)"
 expect_pass "P1 clean seed" "$d" "CHECKED docs/fixture.md:3 0 error(s)" "CHECKED README.md:3 0 error(s)"
@@ -187,4 +321,8 @@ if [ "$fail" -ne 0 ]; then
   echo "probe-docs-examples-typecheck: FAIL"
   exit 1
 fi
-echo "probe-docs-examples-typecheck: OK ($pass_count/12 cases)"
+if [ "$pass_count" -ne "$case_count" ]; then
+  echo "probe-docs-examples-typecheck: FAIL (case accounting: $pass_count/$case_count)"
+  exit 1
+fi
+echo "probe-docs-examples-typecheck: OK ($pass_count/$case_count cases)"
