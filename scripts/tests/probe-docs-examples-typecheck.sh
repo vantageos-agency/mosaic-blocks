@@ -170,7 +170,7 @@ expect_refuse() { # case docs-root needle...
   pass_count=$((pass_count + 1))
 }
 
-# inject_error dir: a type error on docs/fixture.md line 5, inside the fence
+# inject_error dir: a type error on line 5 of the seeded fixture page, inside the fence
 # opened on line 3 and closed on line 19 (18 before the injection).
 inject_error() {
   sed -i '4a const __etaProbe: number = "not a number";' "$1/docs/fixture.md"
