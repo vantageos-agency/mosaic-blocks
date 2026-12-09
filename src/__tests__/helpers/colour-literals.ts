@@ -17,7 +17,33 @@
  *     `@types/react`, a declared devDependency, so no keyword list is typed here.
  *   - Tailwind palette utilities: a colour-bearing utility whose value is a family
  *     of `tailwindcss/colors` (read from the installed package) with a shade, or
- *     `black` / `white`. These are fixed colours outside the theme.
+ *     `black` / `white`, with or without an opacity modifier. These are fixed
+ *     colours outside the theme.
+ *
+ * THE MODIFIER GRAMMAR, READ FROM THE INSTALLED TAILWIND (tailwindcss 4.3.1,
+ * `node_modules/tailwindcss/dist/lib.js`, minified, all on line 10):
+ *   - lib.js:10:5151 — a candidate is split at every top-level `/` (brackets,
+ *     parentheses, braces and quotes nest; `\` escapes). A second `/` rejects the
+ *     candidate; so does a modifier the parser returns null for.
+ *   - lib.js:10:6697 (the modifier parser) — exactly three forms:
+ *       `[value]`  arbitrary, the value non-blank;
+ *       `(--var)`  arbitrary `var(--var)`, the content starting with `--`;
+ *       named      the whole modifier matching the named-character class
+ *                  (lib.js:10:3455), anything else is null.
+ *   - lib.js:10:20064 (colour + modifier) — an arbitrary modifier is applied as
+ *     is; a named one is resolved against the `--opacity-*` theme keys, else
+ *     accepted as a bare number when the bare-opacity test (lib.js:10:17703) holds:
+ *     a non-negative number, a multiple of the step, written canonically.
+ * The named-character class, the step and the bare-opacity test are read at load
+ * time from that file (`deriveModifierGrammar`), which refuses to judge when it
+ * cannot find their shapes. The parsing is mirrored here, with one declared
+ * approximation: Tailwind's arbitrary-value validity check is reduced to a
+ * bracket-balance check.
+ * VERDICT for a colour utility: a palette value with no modifier, a bare number,
+ * `[value]` or `(--var)` is a literal; a palette value with any other named
+ * modifier is `unrecognised` (its `--opacity-*` resolution is not read here); a
+ * modifier the grammar rejects is `unrecognised` on any colour utility, token or
+ * not — never stripped.
  * NOT literals, by decision: `transparent`, `currentcolor`, `inherit` (they name no
  * colour of their own, so they follow whatever the theme paints), and a theme
  * reference: `var(--…)`, `theme(…)`, `--theme(…)`, the v4 shorthand `bg-(--x)`, or
@@ -162,9 +188,86 @@ function derivePaletteFamilies(): Set<string> {
   return families;
 }
 
+interface ModifierGrammar {
+  /** The class a named modifier must match as a whole. */
+  namedModifier: RegExp;
+  /** The step a bare opacity number must be a multiple of. */
+  opacityStep: number;
+}
+
+/** Captures of `re` in `source`; refuses unless exactly one match. */
+function only(source: string, re: RegExp, what: string, file: string): string[] {
+  const found = Array.from(source.matchAll(re));
+  if (found.length !== 1) fail(`${found.length} matches for ${what} in ${file}, refusing to guess`);
+  return found[0]?.slice(1) ?? [];
+}
+
+function deriveModifierGrammar(): ModifierGrammar {
+  const fromHere = createRequire(path.join(REPO_ROOT, "package.json"));
+  let lib: string;
+  try {
+    lib = fromHere.resolve("tailwindcss");
+  } catch (err) {
+    return fail(`cannot resolve tailwindcss, refusing to guess the modifier grammar: ${err}`);
+  }
+  const src = readFileSync(lib, "utf8");
+  // The modifier parser: `[value]`, then `(--var)`, then named, else null.
+  const [parser = "", namedVar = ""] = only(
+    src,
+    /function (\w+)\(e\)\{if\(e\[0\]==="\["&&e\[e\.length-1\]==="\]"\)\{let i=\w+\(e\.slice\(1,-1\)\);return!\w+\(i\)\|\|i\.length===0\|\|i\.trim\(\)\.length===0\?null:\{kind:"arbitrary",value:i\}\}return e\[0\]==="\("&&e\[e\.length-1\]==="\)"\?\(e=e\.slice\(1,-1\),e\[0\]!=="-"\|\|e\[1\]!=="-"\|\|!\w+\(e\)\?null:\(e=`var\(\$\{e\}\)`,\{kind:"arbitrary",value:\w+\(e\)\}\)\):(\w+)\.test\(e\)\?\{kind:"named",value:e\}:null\}/g,
+    "the three-form modifier parser",
+    lib,
+  );
+  // The candidate split: a second top-level `/` or a null modifier rejects it.
+  only(
+    src,
+    new RegExp(
+      `let\\[\\w+,(\\w+)=null,(\\w+)\\]=\\w+\\(\\w+,"/"\\);if\\(\\2\\)return;let \\w+=\\1===null\\?null:${parser}\\(\\1\\);`,
+      "g",
+    ),
+    "the candidate split at `/`",
+    lib,
+  );
+  const [namedSource = ""] = only(
+    src,
+    new RegExp(`[,;\\s]${namedVar}=/(\\^\\[[^\\]]+\\]\\+\\$)/[,;]`, "g"),
+    "the named-modifier class",
+    lib,
+  );
+  // Colour + named modifier: `--opacity-*` theme key, else the bare-opacity test.
+  const [bareTest = ""] = only(
+    src,
+    /\.resolve\(\w+\.value,\["--opacity"\]\);return \w+\?\w+\(\w+,\w+\):(\w+)\(\w+\.value\)\?\w+\(\w+,`\$\{\w+\.value\}%`\):null\}/g,
+    "the colour opacity resolution",
+    lib,
+  );
+  const [stepTest = "", step = ""] = only(
+    src,
+    new RegExp(`function ${bareTest}\\(e\\)\\{return (\\w+)\\(e,([\\d.]+)\\)\\}`, "g"),
+    "the bare-opacity test",
+    lib,
+  );
+  only(
+    src,
+    new RegExp(
+      `function ${stepTest}\\(e,i\\)\\{let r=Number\\(e\\);return r>=0&&r%i===0&&String\\(r\\)===String\\(e\\)\\}`,
+      "g",
+    ),
+    "the step test (non-negative, a multiple of the step, canonical)",
+    lib,
+  );
+  const grammar = { namedModifier: new RegExp(namedSource), opacityStep: Number(step) };
+  // Positive control: the forms every theme test relies on.
+  if (!grammar.namedModifier.test("50") || grammar.namedModifier.test("5$"))
+    fail(`named-modifier class ${namedSource} read from ${lib} does not behave as expected`);
+  if (!(grammar.opacityStep > 0)) fail(`opacity step "${step}" read from ${lib} is not positive`);
+  return grammar;
+}
+
 const NAMED_COLOURS = deriveNamedColours();
 const COLOUR_PREFIXES = deriveColourPrefixes();
 const PALETTE_FAMILIES = derivePaletteFamilies();
+const MODIFIER_GRAMMAR = deriveModifierGrammar();
 
 /** Index of the bracket closing the one opened at `open`, or -1. */
 function closingIndex(text: string, open: number): number {
@@ -262,30 +365,79 @@ function isColourProperty(property: string): boolean {
   return COLOUR_PROPERTY_RE.test(property) || SHADOW_PROPERTY_RE.test(property);
 }
 
-function isPaletteValue(root: string, suffix: string): boolean {
+/** The value of a palette utility (no modifier): `<family>-<shade>`, `black`, `white`. */
+function isPaletteValue(root: string, value: string): boolean {
   if (!isColourUtility(root)) return false;
-  const bare = suffix.replace(/\/\d+$/, "");
-  if (bare === "black" || bare === "white") return true;
-  const shade = bare.match(/^([a-z]+)-(\d{2,3})$/);
+  if (value === "black" || value === "white") return true;
+  const shade = value.match(/^([a-z]+)-(\d{2,3})$/);
   return Boolean(shade?.[1] && PALETTE_FAMILIES.has(shade[1]));
 }
 
-type TokenVerdict = "literal" | "unrecognised" | "clean";
+/** Splits at every top-level `separator`, as the installed Tailwind splits a candidate. */
+function splitTopLevel(text: string, separator: string): string[] {
+  const closers: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+  const stack: string[] = [];
+  const parts: string[] = [];
+  let start = 0;
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (ch === "\\") {
+      i++;
+    } else if (quote !== "") {
+      if (ch === quote) quote = "";
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (stack.length === 0 && ch === separator) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    } else if (closers[ch]) {
+      stack.push(closers[ch] ?? "");
+    } else if (ch === stack[stack.length - 1]) {
+      stack.pop();
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
 
-function classifyClassToken(token: string): TokenVerdict {
-  const utility = utilityOf(token);
+/** A modifier's form in the derived grammar, or `rejected` when Tailwind returns null. */
+type ModifierForm = "none" | "bare-number" | "arbitrary" | "variable" | "named" | "rejected";
+
+function modifierForm(parts: string[]): ModifierForm {
+  if (parts.length === 1) return "none";
+  const raw = parts[1] ?? "";
+  if (parts.length > 2) return "rejected";
+  const balanced = closingIndex(raw, 0) === raw.length - 1;
+  if (raw.startsWith("[") && raw.endsWith("]")) {
+    return balanced && raw.slice(1, -1).trim() !== "" ? "arbitrary" : "rejected";
+  }
+  if (raw.startsWith("(") && raw.endsWith(")")) {
+    return balanced && raw.slice(1, -1).startsWith("--") ? "variable" : "rejected";
+  }
+  if (!MODIFIER_GRAMMAR.namedModifier.test(raw)) return "rejected";
+  const n = Number(raw);
+  const bare = n >= 0 && n % MODIFIER_GRAMMAR.opacityStep === 0 && String(n) === raw;
+  return bare ? "bare-number" : "named";
+}
+
+/** The base of a class token (its utility without the modifier). */
+type BaseVerdict = { kind: "literal" | "palette" | "unrecognised" | "clean"; colour: boolean };
+
+function classifyBase(utility: string, token: string): BaseVerdict {
   const asValue = (raw: string) => raw.replace(/(?<!\\)_/g, " ");
   // Arbitrary property: [prop:value].
   if (utility.startsWith("[")) {
     const close = closingIndex(utility, 0);
     const inner = utility.slice(1, close === -1 ? undefined : close);
     const colon = inner.indexOf(":");
-    if (colon === -1) return "clean";
+    if (colon === -1) return { kind: "clean", colour: false };
     const property = inner.slice(0, colon);
     const value = asValue(inner.slice(colon + 1));
-    if (colourLiteralsIn(value).length > 0) return "literal";
-    if (isColourProperty(property) && !isReferenceOrDimension(value)) return "unrecognised";
-    return "clean";
+    const colour = isColourProperty(property);
+    if (colourLiteralsIn(value).length > 0) return { kind: "literal", colour: true };
+    if (colour && !isReferenceOrDimension(value)) return { kind: "unrecognised", colour };
+    return { kind: "clean", colour };
   }
   const open = utility.indexOf("-[");
   if (open !== -1) {
@@ -293,22 +445,36 @@ function classifyClassToken(token: string): TokenVerdict {
     if (close === -1) fail(`unclosed bracket in class token "${token}"`);
     const root = utility.slice(0, open);
     const value = asValue(utility.slice(open + 2, close));
-    if (colourLiteralsIn(value).length > 0) return "literal";
-    if (isColourUtility(root) && !isReferenceOrDimension(value)) return "unrecognised";
-    return "clean";
+    const colour = isColourUtility(root);
+    if (colourLiteralsIn(value).length > 0) return { kind: "literal", colour: true };
+    if (colour && !isReferenceOrDimension(value)) return { kind: "unrecognised", colour };
+    return { kind: "clean", colour };
   }
   for (const prefix of COLOUR_PREFIXES) {
     if (!utility.startsWith(`${prefix}-`)) continue;
-    let suffix = utility.slice(prefix.length + 1);
+    let value = utility.slice(prefix.length + 1);
     let root = prefix;
-    const side = suffix.match(/^(t|r|b|l|s|e|x|y|bs|be)-(.+)$/);
+    const side = value.match(/^(t|r|b|l|s|e|x|y|bs|be)-(.+)$/);
     if ((prefix === "border" || prefix === "divide") && side?.[1] && side[2]) {
       root = `${prefix}-${side[1]}`;
-      suffix = side[2];
+      value = side[2];
     }
-    return isPaletteValue(root, suffix) ? "literal" : "clean";
+    return { kind: isPaletteValue(root, value) ? "palette" : "clean", colour: true };
   }
-  return "clean";
+  return { kind: "clean", colour: false };
+}
+
+type TokenVerdict = "literal" | "unrecognised" | "clean";
+
+function classifyClassToken(token: string): TokenVerdict {
+  // Base and modifier are split first, as the installed Tailwind does, so no branch
+  // below ever sees (or silently ignores) a `/…` suffix.
+  const parts = splitTopLevel(utilityOf(token), "/");
+  const modifier = modifierForm(parts);
+  const base = classifyBase(parts[0] ?? "", token);
+  if (modifier === "rejected") return base.colour ? "unrecognised" : "clean";
+  if (base.kind === "palette") return modifier === "named" ? "unrecognised" : "literal";
+  return base.kind;
 }
 
 function elementsOf(root: ParentNode | string): Element[] {
