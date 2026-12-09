@@ -130,3 +130,33 @@ describe("MosaicHeroSplit", () => {
     expect(row?.children[1]?.querySelector("[data-testid='row-media-check']")).not.toBeNull();
   });
 });
+
+/** Every class token carrying a literal OKLCH colour, across the whole rendered tree. */
+function oklchClassTokens(root: ParentNode): string[] {
+  const elements = Array.from(root.querySelectorAll("[class]"));
+  // Positive control: the scan saw real elements, so an empty result is a measurement.
+  expect(elements.length).toBeGreaterThan(0);
+  // getAttribute, not .className: an <svg> className is an SVGAnimatedString.
+  return elements.flatMap((el) =>
+    (el.getAttribute("class") ?? "").split(/\s+/).filter((token) => token.includes("oklch(")),
+  );
+}
+
+describe("MosaicHeroSplit — theme tokens (no literal OKLCH)", () => {
+  it("paints every element with theme tokens, never a literal OKLCH colour", () => {
+    const { container } = render(
+      <MosaicHeroSplit
+        title="Build faster"
+        subtitle="Ship more"
+        eyebrow="New"
+        cta={{ label: "Start now", href: "#start" }}
+        ctaSecondary={{ label: "Learn more", href: "#learn" }}
+        media={<div>media</div>}
+      />,
+    );
+    expect(oklchClassTokens(container)).toEqual([]);
+    const primaryCta = screen.getByText("Start now").getAttribute("class") ?? "";
+    expect(primaryCta).toMatch(/(?:^|\s)bg-primary(?:\s|$)/);
+    expect(primaryCta).toMatch(/(?:^|\s)text-primary-foreground(?:\s|$)/);
+  });
+});

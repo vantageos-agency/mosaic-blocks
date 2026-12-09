@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { MosaicNavbar } from "./MosaicNavbar.js";
@@ -90,3 +90,68 @@ describe("i18n guard — no hardcoded English strings", () => {
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 }
+
+/** Every class token carrying a literal OKLCH colour, across the whole rendered tree. */
+function oklchClassTokens(root: ParentNode): string[] {
+  const elements = Array.from(root.querySelectorAll("[class]"));
+  // Positive control: the scan saw real elements, so an empty result is a measurement.
+  expect(elements.length).toBeGreaterThan(0);
+  // getAttribute, not .className: an <svg> className is an SVGAnimatedString.
+  return elements.flatMap((el) =>
+    (el.getAttribute("class") ?? "").split(/\s+/).filter((token) => token.includes("oklch(")),
+  );
+}
+
+describe("MosaicNavbar — theme tokens (no literal OKLCH)", () => {
+  /**
+   * The only literal OKLCH colour allowed to remain, with its reason written
+   * beside it in MosaicNavbar.tsx: the scrolled drop-shadow tint (black in both
+   * themes; no shadow token is wired as a Tailwind utility in src/styles.css).
+   */
+  const DOCUMENTED_KEPT_LITERALS = ["shadow-[0_4px_20px_-5px_oklch(0_0_0_/_0.1)]"];
+  const i18n = {
+    navAriaLabel: "Navigation principale",
+    openMenuAriaLabel: "Ouvrir le menu",
+    closeMenuAriaLabel: "Fermer le menu",
+  };
+  const navLinks = [{ label: "Features", href: "#features" }];
+
+  afterEach(() => {
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
+  });
+
+  it("at rest, menu closed: no literal OKLCH colour", () => {
+    const { container } = render(
+      <MosaicNavbar
+        logo={<span>Logo</span>}
+        links={navLinks}
+        cta={{ label: "Go", href: "#go" }}
+        {...i18n}
+      />,
+    );
+    expect(oklchClassTokens(container)).toEqual([]);
+  });
+
+  it("scrolled with the mobile menu open: only the documented shadow literal remains", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <MosaicNavbar
+        logo={<span>Logo</span>}
+        links={navLinks}
+        cta={{ label: "Go", href: "#go" }}
+        {...i18n}
+      />,
+    );
+    await user.click(screen.getByLabelText("Ouvrir le menu"));
+    // 100 > 50 sets the scrolled state; it stays under 150 so the bar is not hidden
+    // and the menu is not closed by the scroll handler.
+    Object.defineProperty(window, "scrollY", { value: 100, configurable: true, writable: true });
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    // Landing assertions: both branches under test are really rendered.
+    expect(container.querySelector("#mosaic-mobile-menu")).not.toBeNull();
+    expect(container.innerHTML).toContain("backdrop-blur-[12px]");
+    expect(oklchClassTokens(container)).toEqual(DOCUMENTED_KEPT_LITERALS);
+  });
+});

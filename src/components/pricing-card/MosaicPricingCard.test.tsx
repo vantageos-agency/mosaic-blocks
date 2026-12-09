@@ -72,3 +72,45 @@ describe("MosaicPricingCard", () => {
     expect(container.firstChild).toBeDefined();
   });
 });
+
+/** Every class token carrying a literal OKLCH colour, across the whole rendered tree. */
+function oklchClassTokens(root: ParentNode): string[] {
+  const elements = Array.from(root.querySelectorAll("[class]"));
+  // Positive control: the scan saw real elements, so an empty result is a measurement.
+  expect(elements.length).toBeGreaterThan(0);
+  // getAttribute, not .className: an <svg> className is an SVGAnimatedString.
+  return elements.flatMap((el) =>
+    (el.getAttribute("class") ?? "").split(/\s+/).filter((token) => token.includes("oklch(")),
+  );
+}
+
+describe("MosaicPricingCard — theme tokens (no literal OKLCH)", () => {
+  for (const highlighted of [false, true]) {
+    it(`highlighted=${highlighted}: paints every element with theme tokens, never a literal OKLCH colour`, () => {
+      const { container } = render(
+        <MosaicPricingCard
+          tier="Pro"
+          price="$19/mo"
+          features={["Feature one"]}
+          cta={{ label: "Start", href: "#" }}
+          highlighted={highlighted}
+        />,
+      );
+      expect(oklchClassTokens(container)).toEqual([]);
+    });
+  }
+
+  it("the included-feature check mark uses the success token", () => {
+    const { container } = render(
+      <MosaicPricingCard
+        tier="Pro"
+        price="$19/mo"
+        features={["Feature one"]}
+        cta={{ label: "Start", href: "#" }}
+      />,
+    );
+    expect(container.querySelector("li svg")?.getAttribute("class")).toMatch(
+      /(?:^|\s)text-success-700(?:\s|$)/,
+    );
+  });
+});
