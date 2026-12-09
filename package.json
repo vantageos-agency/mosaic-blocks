@@ -85,6 +85,7 @@
     "build:registry-items": "node scripts/build-registry-items.mjs",
     "check:registry-items-drift": "node scripts/check-registry-items-drift.mjs",
     "parse-guard": "node scripts/parse-guard.mjs",
+    "docs:examples": "node scripts/check-docs-examples.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "prepublishOnly": "npm run build"
