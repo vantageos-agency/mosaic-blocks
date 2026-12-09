@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — 11 shipped blocks follow the light/dark theme instead of painting literal OKLCH colours (unreleased)
+
+`MosaicFeatureCenteredMedia`, `MosaicFooterSimple`, `MosaicHeroSplit`, `MosaicIntegrationsBadge`, `MosaicLogosGrid`, `MosaicNavbar`, `MosaicPricingCard`, `MosaicStatsGrid` and `MosaicTestimonialsGrid` wrote arbitrary `[oklch(...)]` values in their classNames, so they rendered their light look in both themes. Each literal is replaced by the wired token with the same role in both themes: `text-foreground` / `text-muted-foreground` for text, `border-border` for separators, `border-input` for outline-button edges, `bg-primary` + `text-primary-foreground` (+ `hover:bg-primary/90`) for the filled CTA, `hover:bg-accent` for ghost hovers, `bg-card` / `bg-background` / `bg-popover` for surfaces, `bg-secondary` for pills and initials avatars, `text-success-700` for the pricing check mark, `outline-ring` for the badge focus ring. The highlighted pricing card uses `border-primary/50 bg-accent`. `MosaicFallingPattern`'s default `color` is now `var(--border)` (was `oklch(0.85 0.005 250)`); the grid dot reads it through `style.fill`. Kept on purpose, with the reason in the code: the two drop-shadow tints (black in both themes, no shadow utility is wired) and `MosaicBlurredOrb`'s default chromatic gradient stops (no wired token carries a decorative glow; hosts pass `colors`).
+
 ### Added — ui-sdk behaviours: `MosaicReorderableList`, `GrilleRegistre` row selection, `@ui-sdk/core` layer styles (unreleased)
 
 Built on `@ui-sdk/core` + `@ui-sdk/react`, both `dependencies`, **pinned exact** (no `^`, no `~`) at `0.1.0-beta.24` — a pre-1.0 beta whose API can change between releases, so a bump is its own reviewed change, never a range drift.

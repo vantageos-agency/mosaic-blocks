@@ -61,12 +61,8 @@ export function MosaicFeatureCenteredMedia({
     <section ref={ref} className={cn("relative mx-auto w-full max-w-6xl px-4 py-16", className)}>
       {/* Header */}
       <div className="mb-12 text-center lg:mb-16">
-        <h2 className="text-3xl font-medium tracking-tight text-[oklch(0.12_0.01_250)] sm:text-4xl">
-          {title}
-        </h2>
-        <p className="mt-4 text-sm text-[oklch(0.5_0.01_250)] sm:text-base max-w-xl mx-auto">
-          {body}
-        </p>
+        <h2 className="text-3xl font-medium tracking-tight text-foreground sm:text-4xl">{title}</h2>
+        <p className="mt-4 text-sm text-muted-foreground sm:text-base max-w-xl mx-auto">{body}</p>
       </div>
 
       {/* Feature grid (optional) */}
@@ -74,10 +70,8 @@ export function MosaicFeatureCenteredMedia({
         <div className="mb-12 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {features.map((feature) => (
             <div key={feature.id} className="flex flex-col gap-2">
-              <h3 className="text-base font-medium text-[oklch(0.12_0.01_250)]">{feature.title}</h3>
-              <p className="text-sm leading-relaxed text-[oklch(0.5_0.01_250)]">
-                {feature.description}
-              </p>
+              <h3 className="text-base font-medium text-foreground">{feature.title}</h3>
+              <p className="text-sm leading-relaxed text-muted-foreground">{feature.description}</p>
             </div>
           ))}
         </div>

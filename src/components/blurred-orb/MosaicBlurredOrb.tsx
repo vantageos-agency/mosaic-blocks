@@ -53,6 +53,8 @@ export interface MosaicBlurredOrbProps {
  * </div>
  */
 export function MosaicBlurredOrb({
+  // Kept literal: a chromatic decorative glow; no wired token carries that intent
+  // (the theme palette is neutral, chart-* is a data-series palette). Hosts theme it via `colors`.
   colors = ["oklch(0.7 0.15 250)", "oklch(0.65 0.18 290)"],
   size = 500,
   position = { top: "-15%", left: "-10%" },

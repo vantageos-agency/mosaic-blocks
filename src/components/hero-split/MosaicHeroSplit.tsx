@@ -76,14 +76,14 @@ export function MosaicHeroSplit({
         {/* Copy */}
         <div className="flex flex-col gap-6 lg:max-w-xl">
           {eyebrow && (
-            <span className="inline-flex w-fit items-center rounded-full border border-[oklch(0.85_0.01_250)] bg-[oklch(0.97_0.005_250)] px-3 py-1 text-xs font-semibold tracking-wide text-[oklch(0.4_0.02_250)] uppercase">
+            <span className="inline-flex w-fit items-center rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold tracking-wide text-secondary-foreground uppercase">
               {eyebrow}
             </span>
           )}
-          <h1 className="text-3xl md:text-5xl lg:text-6xl font-medium tracking-tighter text-center lg:text-left text-[oklch(0.12_0.01_250)]">
+          <h1 className="text-3xl md:text-5xl lg:text-6xl font-medium tracking-tighter text-center lg:text-left text-foreground">
             {title}
           </h1>
-          <p className="text-base md:text-lg text-center lg:text-left text-[oklch(0.45_0.01_250)] leading-relaxed">
+          <p className="text-base md:text-lg text-center lg:text-left text-muted-foreground leading-relaxed">
             {subtitle}
           </p>
           {(cta ?? ctaSecondary) && (
@@ -91,7 +91,7 @@ export function MosaicHeroSplit({
               {cta && (
                 <a
                   href={cta.href}
-                  className="inline-flex items-center justify-center rounded-full bg-[oklch(0.15_0.01_250)] px-6 py-2.5 text-sm font-medium text-[oklch(0.98_0_0)] transition-colors hover:bg-[oklch(0.25_0.01_250)]"
+                  className="inline-flex items-center justify-center rounded-full bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   {cta.label}
                 </a>
@@ -99,7 +99,7 @@ export function MosaicHeroSplit({
               {ctaSecondary && (
                 <a
                   href={ctaSecondary.href}
-                  className="inline-flex items-center justify-center rounded-full border border-[oklch(0.75_0.01_250)] bg-transparent px-6 py-2.5 text-sm font-medium text-[oklch(0.15_0.01_250)] transition-colors hover:bg-[oklch(0.96_0.005_250)]"
+                  className="inline-flex items-center justify-center rounded-full border border-input bg-transparent px-6 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                 >
                   {ctaSecondary.label}
                 </a>

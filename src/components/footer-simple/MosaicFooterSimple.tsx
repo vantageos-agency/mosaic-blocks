@@ -79,7 +79,7 @@ export function MosaicFooterSimple({
     <footer
       ref={ref}
       className={cn(
-        "flex flex-col items-center gap-10 px-4 py-16 border-t border-[oklch(0.9_0.005_250)]",
+        "flex flex-col items-center gap-10 px-4 py-16 border-t border-border",
         className,
       )}
     >
@@ -96,7 +96,7 @@ export function MosaicFooterSimple({
         >
           {columns.map((col) => (
             <div key={col.id} className="flex flex-col gap-3">
-              <p className="text-xs font-semibold uppercase tracking-widest text-[oklch(0.3_0.01_250)]">
+              <p className="text-xs font-semibold uppercase tracking-widest text-foreground">
                 {col.heading}
               </p>
               <ul className="flex flex-col gap-2">
@@ -104,7 +104,7 @@ export function MosaicFooterSimple({
                   <li key={link.href}>
                     <a
                       href={link.href}
-                      className="text-sm text-[oklch(0.5_0.01_250)] transition-colors hover:text-[oklch(0.15_0.01_250)]"
+                      className="text-sm text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {link.label}
                     </a>
@@ -131,7 +131,7 @@ export function MosaicFooterSimple({
               {s.iconSrc ? (
                 <img src={s.iconSrc} alt={s.label} width={24} height={24} className="size-6" />
               ) : (
-                <span className="text-sm text-[oklch(0.5_0.01_250)]">{s.label}</span>
+                <span className="text-sm text-muted-foreground">{s.label}</span>
               )}
             </a>
           ))}
@@ -139,7 +139,7 @@ export function MosaicFooterSimple({
       )}
 
       {/* Legal */}
-      <p className="text-center text-sm text-[oklch(0.55_0.01_250)]">{legal}</p>
+      <p className="text-center text-sm text-muted-foreground">{legal}</p>
     </footer>
   );
 }
