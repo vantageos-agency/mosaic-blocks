@@ -65,6 +65,9 @@ jobs:
       - name: Docs examples typecheck
         run: pnpm docs:examples
 
+      - name: Probe — docs examples typecheck bites
+        run: bash scripts/tests/probe-docs-examples-typecheck.sh
+
       # ── 8b. Release artifacts guard (mosaic-blocks train TOCTOU fix) ─────────
       #    PR-ONLY. A component PR's diff must carry NEITHER the version
       #    (package.json/src/version.ts) NOR a README/catalog count claim —
