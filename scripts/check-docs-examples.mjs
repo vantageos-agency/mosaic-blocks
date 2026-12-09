@@ -1,11 +1,45 @@
 #!/usr/bin/env node
 /**
- * check-docs-examples.mjs — typechecks every ```tsx fence of README.md and
- * docs/*.md against the components' exported types in src/.
+ * check-docs-examples.mjs — typechecks every tsx fenced code block of README.md
+ * and docs/*.md against the components' exported types in src/.
  *
  * Class closed: a documentation example passes a prop the component does not
  * declare, or omits a prop the component requires. On a seed repository such
  * an example is copied into every fork and fails there at compile time.
+ *
+ * Fence census — the domain of openers is DERIVED from the CommonMark fenced
+ * code block grammar (CommonMark 0.31.2, §4.5 "Fenced code blocks"), never
+ * from a list of examples:
+ *   - indentation: 0 to 3 spaces before the fence (4 or more is an indented
+ *     code block at document level, not a fence; a tab counts as 4 columns);
+ *   - fence: a run of at least 3 backticks OR at least 3 tildes (never mixed);
+ *   - info string: the rest of the opener line, trimmed (leading spaces are
+ *     allowed: "``` tsx"); for a backtick fence it may not contain a backtick,
+ *     otherwise the line is not a fence. Its first word is the language. The
+ *     language word is cut at the first character that cannot belong to a
+ *     language name, so attached meta does not hide it ("tsx{2}" -> tsx,
+ *     "tsx:App.tsx" -> tsx), and compared case-insensitively ("TSX" -> tsx).
+ *     Any trailing meta (title="…", {2}, showLineNumbers) is ignored;
+ *   - closing fence: the SAME character, a run at least as long as the
+ *     opener's, 0 to 3 spaces of indentation, nothing after it but spaces or
+ *     tabs. A different character or a shorter run is content;
+ *   - content: the lines between; up to N leading spaces are stripped from
+ *     each, N being the opener's indentation (a fence inside a list item);
+ *   - an opener inside an open fence is content, whatever it says.
+ *   The extractor reads EVERY fence (all languages) with that grammar, so a
+ *   non-tsx fence cannot swallow or split a tsx one, and keeps those whose
+ *   language is tsx.
+ *
+ * Inventory counter — deliberately BROADER than the extractor and sharing
+ * none of its code: one stateless regex per line, /^[ \t]*(?:`{3,}|~{3,})[ \t]*tsx/i.
+ * It differs from the extractor in four ways, each on the over-counting side:
+ * any indentation (4+ spaces, tabs: a fence in a nested list item), a PREFIX
+ * match on the language ("tsx-legacy", "tsxx" count), no info-string validity
+ * rule (a backtick in the info string), and no fence state (an opener-looking
+ * line inside another fence counts). Every opener it finds must be a tsx
+ * fence the extractor read, and the reverse; each one missing on either side
+ * is named file:line and fails. A form the extractor does not compile is
+ * therefore reported, never dropped in silence.
  *
  * Method (TypeScript compiler API, nothing written to disk):
  *   - Every ```tsx fence of the scanned files becomes one VIRTUAL source file
@@ -49,8 +83,13 @@
  * outside a fence (src, global, options); an unterminated fence; a directive
  * without a reason; an unknown `docs-typecheck:` directive; an expect-error
  * directive no error consumed; a scanned file set with zero tsx fences; an
- * inventory whose CHECKED + SKIPPED count differs from an independent count
- * of ```tsx openers.
+ * inventory whose CHECKED + SKIPPED count differs from the extracted tsx
+ * fences; any line where the broad counter and the extractor disagree.
+ *
+ * Refusal (exit 2, naming the path; never exit 1, which means "an example is
+ * broken"): a bad argument; a docs root, README.md or docs/ that does not
+ * exist or is not readable; a scanned file that cannot be read; any internal
+ * error (nothing was verified).
  *
  * Usage:
  *   pnpm docs:examples
@@ -60,7 +99,7 @@
  *     mutate a copy). Module resolution stays anchored on the repository.
  */
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,6 +110,12 @@ const ts = require("typescript");
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const virtualRoot = join(repoRoot, ".docs-examples");
 const LANG = "tsx";
+// Extractor grammar (CommonMark 0.31.2 §4.5): see the census above.
+const FENCE_OPEN_RE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
+const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+const LANG_WORD_RE = /^[\w+#.-]*/;
+// Broad inventory counter: stateless, independent of the grammar above.
+const COUNTER_RE = /^[ \t]*(?:`{3,}|~{3,})[ \t]*tsx/i;
 const SKIP_RE = /^\s*\/\/\s*docs-typecheck:\s*skip\s*(?:—|-{1,2})?\s*(.*)$/;
 const EXPECT_RE = /\/\/\s*docs-typecheck:\s*expect-error\s+TS(\d+)\s*(?:—|-{1,2})?\s*(.*)$/;
 const DIRECTIVE_RE = /\/\/\s*docs-typecheck:/;
@@ -78,6 +123,16 @@ const PATH_COMMENT_RE = /^\s*\/\/\s*((?:[\w.[\]-]+\/)*[\w.[\]-]+\.tsx?)(?:\s|$)/
 const MIN_REASON = 10;
 
 const problems = [];
+
+/** Exit 2: the docs could not be read, so nothing was verified. */
+function refuse(message) {
+  console.error(`check-docs-examples: REFUSED — ${message}; nothing was verified`);
+  process.exit(2);
+}
+
+process.on("uncaughtException", (err) => {
+  refuse(`internal error: ${err?.message ?? String(err)}`);
+});
 
 function parseArgs(argv) {
   let docsRoot = repoRoot;
@@ -100,36 +155,88 @@ function parseArgs(argv) {
 
 const docsRoot = parseArgs(process.argv.slice(2));
 
-function scannedFiles() {
-  const files = ["README.md"];
-  for (const name of readdirSync(join(docsRoot, "docs")).sort()) {
-    if (name.endsWith(".md")) files.push(`docs/${name}`);
+function isDirectory(path) {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
   }
-  return files;
 }
 
-/** Extract every fence of one document; returns the tsx ones. */
-function extractFences(doc) {
-  const lines = readFileSync(join(docsRoot, doc), "utf8").split("\n");
+/** The scanned documents, each read once; any unreadable path refuses (exit 2). */
+function readScannedFiles() {
+  if (!isDirectory(docsRoot)) refuse(`docs root ${docsRoot} does not exist or is not a directory`);
+  const readme = join(docsRoot, "README.md");
+  if (!existsSync(readme)) refuse(`${readme} does not exist`);
+  const docsDir = join(docsRoot, "docs");
+  if (!isDirectory(docsDir)) refuse(`${docsDir} does not exist or is not a directory`);
+  let names;
+  try {
+    names = readdirSync(docsDir).sort();
+  } catch (err) {
+    refuse(`${docsDir} cannot be listed (${err.code ?? err.message})`);
+  }
+  const files = ["README.md", ...names.filter((n) => n.endsWith(".md")).map((n) => `docs/${n}`)];
+  return files.map((doc) => {
+    const path = join(docsRoot, doc);
+    try {
+      return { doc, text: readFileSync(path, "utf8") };
+    } catch (err) {
+      return refuse(`${path} cannot be read (${err.code ?? err.message})`);
+    }
+  });
+}
+
+/** Parse one opener line per the census; null when the line opens no fence. */
+function parseOpener(line) {
+  const m = FENCE_OPEN_RE.exec(line);
+  if (!m) return null;
+  const [, indent, run, rest] = m;
+  if (run[0] === "`" && rest.includes("`")) return null;
+  const info = rest.trim();
+  const lang = LANG_WORD_RE.exec(info)[0].toLowerCase();
+  return { indent: indent.length, char: run[0], size: run.length, lang, info };
+}
+
+function isCloser(line, open) {
+  const m = FENCE_CLOSE_RE.exec(line);
+  return m !== null && m[1][0] === open.char && m[1].length >= open.size;
+}
+
+/** Strip up to `n` leading spaces (CommonMark: the opener's indentation). */
+function stripIndent(line, n) {
+  let i = 0;
+  while (i < n && line[i] === " ") i++;
+  return line.slice(i);
+}
+
+/** Extract every fence of one document (all languages); returns the tsx ones. */
+function extractFences(doc, lines) {
   const fences = [];
   let open = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (open === null) {
-      const m = /^```(\S*)\s*$/.exec(line);
-      if (m) open = { lang: m[1], line: i + 1, body: [] };
-    } else if (/^```\s*$/.test(line)) {
+      const opener = parseOpener(line);
+      if (opener) open = { ...opener, line: i + 1, body: [] };
+    } else if (isCloser(line, open)) {
       if (open.lang === LANG) fences.push(open);
       open = null;
     } else {
-      open.body.push(line);
+      open.body.push(stripIndent(line, open.indent));
     }
   }
   if (open !== null) {
-    problems.push(`${doc}:${open.line} unterminated \`\`\`${open.lang} fence`);
+    problems.push(`${doc}:${open.line} unterminated ${open.char.repeat(open.size)}${open.info} fence`);
   }
-  const openers = lines.filter((l) => new RegExp(`^\`\`\`${LANG}\\s*$`).test(l)).length;
-  return { fences, openers };
+  return fences;
+}
+
+/** Broad counter: line numbers of every tsx-looking opener, no fence state. */
+function countOpeners(lines) {
+  const found = [];
+  for (let i = 0; i < lines.length; i++) if (COUNTER_RE.test(lines[i])) found.push(i + 1);
+  return found;
 }
 
 function classify(doc, fence) {
@@ -208,11 +315,29 @@ function compilerOptions(paths) {
 const inventory = [];
 const virtualFiles = new Map();
 const perFile = new Map();
-let openerTotal = 0;
+let fenceTotal = 0;
+let counterTotal = 0;
 
-for (const doc of scannedFiles()) {
-  const { fences, openers } = extractFences(doc);
-  openerTotal += openers;
+for (const { doc, text } of readScannedFiles()) {
+  const lines = text.split(/\r?\n/);
+  const fences = extractFences(doc, lines);
+  const counted = countOpeners(lines);
+  fenceTotal += fences.length;
+  counterTotal += counted.length;
+  const extractedLines = new Set(fences.map((f) => f.line));
+  const countedLines = new Set(counted);
+  for (const n of counted) {
+    if (!extractedLines.has(n)) {
+      problems.push(
+        `${doc}:${n} tsx opener not compiled: "${lines[n - 1].trim()}" is not read as a tsx fence by the CommonMark 0.31.2 §4.5 extractor (rewrite it as a top-level \`\`\`tsx fence, indented 0-3 spaces)`,
+      );
+    }
+  }
+  for (const n of extractedLines) {
+    if (!countedLines.has(n)) {
+      problems.push(`${doc}:${n} tsx fence extracted but missed by the inventory counter`);
+    }
+  }
   perFile.set(doc, { fences: fences.length, checked: 0, skipped: 0, errors: 0 });
   for (const fence of fences) {
     const verdict = classify(doc, fence);
@@ -233,7 +358,7 @@ for (const doc of scannedFiles()) {
   }
 }
 
-if (openerTotal === 0) problems.push(`no \`\`\`${LANG} fence found in the scanned files`);
+if (fenceTotal === 0) problems.push(`no \`\`\`${LANG} fence found in the scanned files`);
 
 // ── 2. Compile ───────────────────────────────────────────────────────────────
 const virtualDirs = new Set();
@@ -327,15 +452,16 @@ for (const [doc, s] of perFile) {
   );
 }
 
-if (checkedTotal + skippedTotal !== openerTotal) {
+if (checkedTotal + skippedTotal !== fenceTotal) {
   problems.push(
-    `inventory covers ${checkedTotal + skippedTotal} fence(s) but ${openerTotal} \`\`\`${LANG} opener(s) exist`,
+    `inventory covers ${checkedTotal + skippedTotal} fence(s) but ${fenceTotal} tsx fence(s) were extracted`,
   );
 }
 for (const o of outside) problems.push(`diagnostic outside any fence: ${o}`);
 
+console.log(`INVENTORY: broad tsx-opener count=${counterTotal} extracted tsx fences=${fenceTotal}`);
 console.log(
-  `TOTAL: fences=${openerTotal} checked=${checkedTotal} skipped=${skippedTotal} errors=${errorTotal}`,
+  `TOTAL: fences=${fenceTotal} checked=${checkedTotal} skipped=${skippedTotal} errors=${errorTotal}`,
 );
 for (const p of problems) console.error(`check-docs-examples: ${p}`);
 
