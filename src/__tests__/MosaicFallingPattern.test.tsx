@@ -7,6 +7,7 @@ import { render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MosaicFallingPattern } from "../components/falling-pattern/MosaicFallingPattern.js";
+import { scanColourLiterals } from "./helpers/colour-literals.js";
 
 describe("MosaicFallingPattern", () => {
   it("renders without crashing", () => {
@@ -31,18 +32,13 @@ describe("MosaicFallingPattern", () => {
   });
 });
 
-/** Every literal `oklch(...)` colour in a server-rendered tree (style strings included). */
-function oklchLiterals(markup: string): string[] {
-  return markup.match(/oklch\([^)]*\)/g) ?? [];
-}
-
-describe("MosaicFallingPattern — theme tokens (no literal OKLCH by default)", () => {
-  it("default render: dots and falling dots use the border token, no literal OKLCH colour", () => {
+describe("MosaicFallingPattern — theme tokens (no colour literal by default)", () => {
+  it("default render: dots and falling dots use the border token, no colour literal", () => {
     const markup = renderToStaticMarkup(<MosaicFallingPattern density={4} />);
     // Positive control: the grid dot and the falling dots are really rendered.
     expect(markup).toContain("<circle");
     expect(markup).toContain("mosaic-falling-dot");
-    expect(oklchLiterals(markup)).toEqual([]);
+    expect(scanColourLiterals(markup)).toEqual({ literals: [], unrecognised: [] });
     expect(markup).toContain("var(--border)");
   });
 

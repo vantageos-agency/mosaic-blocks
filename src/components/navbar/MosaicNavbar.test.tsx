@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import { scanColourLiterals } from "../../__tests__/helpers/colour-literals.js";
 import { MosaicNavbar } from "./MosaicNavbar.js";
 
 afterEach(() => cleanup());
@@ -91,20 +92,9 @@ function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 }
 
-/** Every class token carrying a literal OKLCH colour, across the whole rendered tree. */
-function oklchClassTokens(root: ParentNode): string[] {
-  const elements = Array.from(root.querySelectorAll("[class]"));
-  // Positive control: the scan saw real elements, so an empty result is a measurement.
-  expect(elements.length).toBeGreaterThan(0);
-  // getAttribute, not .className: an <svg> className is an SVGAnimatedString.
-  return elements.flatMap((el) =>
-    (el.getAttribute("class") ?? "").split(/\s+/).filter((token) => token.includes("oklch(")),
-  );
-}
-
-describe("MosaicNavbar — theme tokens (no literal OKLCH)", () => {
+describe("MosaicNavbar — theme tokens (no colour literal)", () => {
   /**
-   * The only literal OKLCH colour allowed to remain, with its reason written
+   * The only colour literal allowed to remain, with its reason written
    * beside it in MosaicNavbar.tsx: the scrolled drop-shadow tint (black in both
    * themes; no shadow token is wired as a Tailwind utility in src/styles.css).
    */
@@ -120,7 +110,7 @@ describe("MosaicNavbar — theme tokens (no literal OKLCH)", () => {
     Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
   });
 
-  it("at rest, menu closed: no literal OKLCH colour", () => {
+  it("at rest, menu closed: no colour literal", () => {
     const { container } = render(
       <MosaicNavbar
         logo={<span>Logo</span>}
@@ -129,7 +119,7 @@ describe("MosaicNavbar — theme tokens (no literal OKLCH)", () => {
         {...i18n}
       />,
     );
-    expect(oklchClassTokens(container)).toEqual([]);
+    expect(scanColourLiterals(container)).toEqual({ literals: [], unrecognised: [] });
   });
 
   it("scrolled with the mobile menu open: only the documented shadow literal remains", async () => {
@@ -152,6 +142,9 @@ describe("MosaicNavbar — theme tokens (no literal OKLCH)", () => {
     // Landing assertions: both branches under test are really rendered.
     expect(container.querySelector("#mosaic-mobile-menu")).not.toBeNull();
     expect(container.innerHTML).toContain("backdrop-blur-[12px]");
-    expect(oklchClassTokens(container)).toEqual(DOCUMENTED_KEPT_LITERALS);
+    expect(scanColourLiterals(container)).toEqual({
+      literals: DOCUMENTED_KEPT_LITERALS,
+      unrecognised: [],
+    });
   });
 });

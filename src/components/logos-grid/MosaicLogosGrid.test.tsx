@@ -3,6 +3,7 @@
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { scanColourLiterals } from "../../__tests__/helpers/colour-literals.js";
 import { MosaicLogosGrid } from "./MosaicLogosGrid.js";
 
 // jsdom does not implement matchMedia — stub it so components that call it don't throw.
@@ -111,26 +112,15 @@ describe("MosaicLogosGrid", () => {
   });
 });
 
-/** Every class token carrying a literal OKLCH colour, across the whole rendered tree. */
-function oklchClassTokens(root: ParentNode): string[] {
-  const elements = Array.from(root.querySelectorAll("[class]"));
-  // Positive control: the scan saw real elements, so an empty result is a measurement.
-  expect(elements.length).toBeGreaterThan(0);
-  // getAttribute, not .className: an <svg> className is an SVGAnimatedString.
-  return elements.flatMap((el) =>
-    (el.getAttribute("class") ?? "").split(/\s+/).filter((token) => token.includes("oklch(")),
-  );
-}
-
-describe("MosaicLogosGrid — theme tokens (no literal OKLCH)", () => {
-  it("paints every element with theme tokens, never a literal OKLCH colour", () => {
+describe("MosaicLogosGrid — theme tokens (no colour literal)", () => {
+  it("paints every element with theme tokens, never a colour literal", () => {
     const { container } = render(
       <MosaicLogosGrid
         logos={[{ name: "Notion", src: "/logos/notion.svg" }]}
         heading="Our partners"
       />,
     );
-    expect(oklchClassTokens(container)).toEqual([]);
+    expect(scanColourLiterals(container)).toEqual({ literals: [], unrecognised: [] });
     expect(screen.getByText("Our partners").getAttribute("class")).toMatch(
       /(?:^|\s)text-muted-foreground(?:\s|$)/,
     );
