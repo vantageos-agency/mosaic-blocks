@@ -13,6 +13,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -349,6 +350,102 @@ describe("ci-gate fails closed on what it cannot evaluate", () => {
   });
 });
 
+describe("ci-gate `if:` compares strings as GitHub does (case-insensitively)", () => {
+  const withIf = (expr) =>
+    `jobs:\n  ci:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Cased\n        if: ${expr}\n        run: echo cased-ran\n`;
+
+  // One case per spelling of the literal: GitHub evaluates every one true for event pull_request.
+  it.each([
+    ["Pull_Request", "github.event_name == 'Pull_Request'"],
+    ["PULL_REQUEST", "github.event_name == 'PULL_REQUEST'"],
+    ["${{ }}-wrapped PULL_REQUEST", "${{ github.event_name == 'PULL_REQUEST' }}"],
+  ])("`if:` with %s runs under pull_request", (_form, expr) => {
+    const f = fullFixture(withIf(expr));
+    const r = f.run(prArgs(f));
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("cased-ran");
+    expect(r.stdout).toMatch(/STEP 1 Cased exit=0/);
+  });
+
+  it("case-insensitivity never makes a different word equal: `== 'Push'` is still false under pull_request", () => {
+    const f = fullFixture(withIf("github.event_name == 'Push'"));
+    const r = f.run(prArgs(f));
+    expect(r.status).toBe(0);
+    expect(r.stdout).not.toContain("cased-ran");
+    expect(r.stdout).toContain("SKIPPED Cased — if: github.event_name == 'Push' is false");
+  });
+});
+
+describe("ci-gate runs the steps on a detached HEAD and gives the caller its checkout back", () => {
+  // The guard probes `git clone` the checkout and then fetch every ref of it
+  // (`+refs/heads/*:refs/heads/*` with `+refs/remotes/origin/*`). From a checkout
+  // that sits on a branch, the clone checks that branch out and git refuses the
+  // whole fetch ("refusing to fetch into branch ... checked out"), so origin/main
+  // never reaches the clone. This step is that probe's setup, strict: no `|| true`.
+  const CLONE_STEP = `
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe clone
+        run: |
+          src="$PWD"
+          clone="$(mktemp -d)/clone"
+          git clone --quiet "$src" "$clone"
+          git -C "$clone" fetch --quiet "$src" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*'
+          echo "CLONE-ORIGIN-MAIN=$(git -C "$clone" rev-parse --verify origin/main)"
+          if git symbolic-ref -q HEAD >/dev/null; then echo STEP-SAW-BRANCH; else echo STEP-SAW-DETACHED; fi
+`;
+
+  it("a checkout on a non-main branch: a step that clones it and needs origin/main passes; the branch is restored", () => {
+    const f = fullFixture(CLONE_STEP);
+    // Landing asserted: the checkout is on a branch other than main, and has no local main.
+    expect(git(f.dir, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("feature");
+    expect(
+      spawnSync("git", ["rev-parse", "--verify", "-q", "refs/heads/main"], { cwd: f.dir }).status,
+    ).not.toBe(0);
+    const r = f.run(prArgs(f));
+    expect(r.stdout).toContain(`CLONE-ORIGIN-MAIN=${f.baseSha}`);
+    expect(r.stdout).toContain("STEP-SAW-DETACHED");
+    expect(r.stdout).toMatch(/STEP 1 Probe clone exit=0/);
+    expect(r.status).toBe(0);
+    expect(git(f.dir, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("feature");
+    expect(git(f.dir, ["rev-parse", "HEAD"])).toBe(f.headSha);
+  });
+
+  it("a failing step: the caller's branch is still restored", () => {
+    const f = fullFixture(
+      "jobs:\n  ci:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Fails\n        run: exit 3\n",
+    );
+    const r = f.run(prArgs(f));
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/STEP 1 Fails exit=3/);
+    expect(git(f.dir, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("feature");
+  });
+
+  it("a caller already on a detached HEAD stays detached at the same commit", () => {
+    const f = fullFixture();
+    git(f.dir, ["checkout", "-q", "--detach", f.headSha]);
+    const r = f.run(prArgs(f));
+    expect(r.status).toBe(0);
+    expect(git(f.dir, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("HEAD");
+    expect(git(f.dir, ["rev-parse", "HEAD"])).toBe(f.headSha);
+  });
+
+  it("a dirty working tree: exit 2 naming the changed file, no step runs, the change and the branch are kept", () => {
+    const f = fullFixture();
+    writeFileSync(join(f.dir, "change.txt"), "an uncommitted user edit\n");
+    const r = f.run(prArgs(f));
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/dirty|uncommitted/i);
+    expect(r.stderr).toContain("change.txt");
+    expect(r.stdout).not.toMatch(/STEP \d/);
+    expect(readFileSync(join(f.dir, "change.txt"), "utf8")).toBe("an uncommitted user edit\n");
+    expect(git(f.dir, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("feature");
+  });
+});
+
 describe("ci-gate ensures the history the guards diff against", () => {
   /**
    * A bare "remote" whose main is c1-c2-c3 and whose branch `feat` is f1 on c2,
@@ -401,6 +498,7 @@ describe("ci-gate ensures the history the guards diff against", () => {
     expect(git(s.work, ["rev-parse", "origin/main"])).toBe(s.c3);
     expect(git(s.work, ["merge-base", "origin/main", "HEAD"])).toBe(s.c2);
     expect(r.stdout).toMatch(/STEP 3 PR only exit=0/);
+    expect(git(s.work, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("feat");
   });
 
   it("no remote at all: fetches from package.json's repository field", () => {
@@ -447,5 +545,53 @@ describe("ci-gate ensures the history the guards diff against", () => {
     expect(r.stderr).toMatch(/merge base/);
     expect(r.stderr).toContain(s.f1);
     expect(r.stdout).not.toMatch(/STEP \d/);
+    // The refusal comes after the gate detached HEAD: the branch is given back.
+    expect(git(s.work, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("feat");
+  });
+});
+
+describe("the guard probes' own fetch, run from a clone of a checkout on a branch", () => {
+  // Every probe that clones the checkout and fetches its refs, derived from the
+  // tree (`git grep` below), never listed by hand. Each probe's fetch command is
+  // run verbatim against a source repository sitting on a non-main branch with
+  // only origin/main (a CI pull_request checkout, or a reviewer's PR-branch
+  // clone): it must succeed and land origin/main, and it must not be silenced.
+  const FETCH = /git -C "\$CLONE" fetch [^;\n]*/g;
+  const probes = spawnSync(
+    "git",
+    ["grep", "-l", "-E", "git -C \"\\$CLONE\" fetch", "--", "scripts/tests/"],
+    { cwd: REPO_ROOT, encoding: "utf8" },
+  )
+    .stdout.split("\n")
+    .filter(Boolean);
+
+  it("the sweep finds the probes (positive control)", () => {
+    expect(probes.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each(probes.map((p) => [p]))("%s: every clone fetch succeeds and is never silenced", (p) => {
+    const text = readFileSync(resolve(REPO_ROOT, p), "utf8");
+    const lines = text.split("\n").filter((l) => /git -C "\$CLONE" fetch/.test(l));
+    for (const l of lines) expect(l).not.toMatch(/\|\|\s*true|2>\s*\/dev\/null/);
+    const cmds = [...text.matchAll(FETCH)].map((m) => m[0].trim());
+    expect(cmds.length).toBe(lines.length);
+
+    const root = mkdtempSync(join(tmpdir(), "ci-gate-probe-fetch-"));
+    const src = join(root, "src");
+    mkdirSync(src);
+    git(src, ["init", "-q", "-b", "feature"]);
+    const base = commit(src, "a.txt", "chore: base");
+    git(src, ["update-ref", "refs/remotes/origin/main", base]);
+    commit(src, "b.txt", "feat: on the branch");
+    const clone = join(root, "clone");
+    git(root, ["clone", "-q", src, clone]);
+    for (const cmd of cmds) {
+      const r = spawnSync("bash", ["-c", cmd], {
+        encoding: "utf8",
+        env: { ...process.env, CLONE: clone, SOURCE_REPO: join(src, ".git") },
+      });
+      expect(`${cmd} -> exit ${r.status} ${r.stderr}`).toBe(`${cmd} -> exit 0 `);
+    }
+    expect(git(clone, ["rev-parse", "--verify", "origin/main"])).toBe(base);
   });
 });
