@@ -39,7 +39,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # proves nothing about where the code actually runs.
 #
 # Resolved via git itself, because REPO_ROOT is not always clonable: on the CI
-# runner it is a plain checkout (common dir = ./.git), but locally it is often a
+# runner it is a plain checkout (common dir = its own .git), but locally it is often a
 # WORKTREE, whose .git is a file pointing elsewhere — cloning that yields a repo
 # with no `main` ref. Asking git for the common dir covers both, and asking is
 # exactly the point: the value is resolved, never assumed.
@@ -301,7 +301,7 @@ reg_tools_install() {
   cp "$REPO_ROOT/scripts/source-tokens-shared.mjs" "$CLONE/scripts/source-tokens-shared.mjs"
   ln -sfn "$REPO_ROOT/node_modules" "$CLONE/node_modules"
   cp "$REPO_ROOT/scripts/registry-json-derive.mjs" "$CLONE/scripts/registry-json-derive.mjs"
-  # registry-json-derive.mjs imports ./non-shipped.mjs: install its import closure too.
+  # registry-json-derive.mjs imports scripts/non-shipped.mjs: install its import closure too.
   cp "$REPO_ROOT/scripts/non-shipped.mjs" "$CLONE/scripts/non-shipped.mjs"
   cp "$REPO_ROOT/scripts/docs-counts.mjs" "$CLONE/scripts/docs-counts.mjs"
 }
