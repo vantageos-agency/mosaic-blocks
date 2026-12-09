@@ -3,6 +3,7 @@
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { scanColourLiterals } from "../../__tests__/helpers/colour-literals.js";
 import { MosaicFeatureCenteredMedia } from "./MosaicFeatureCenteredMedia.js";
 
 afterEach(() => cleanup());
@@ -34,19 +35,8 @@ describe("MosaicFeatureCenteredMedia", () => {
   });
 });
 
-/** Every class token carrying a literal OKLCH colour, across the whole rendered tree. */
-function oklchClassTokens(root: ParentNode): string[] {
-  const elements = Array.from(root.querySelectorAll("[class]"));
-  // Positive control: the scan saw real elements, so an empty result is a measurement.
-  expect(elements.length).toBeGreaterThan(0);
-  // getAttribute, not .className: an <svg> className is an SVGAnimatedString.
-  return elements.flatMap((el) =>
-    (el.getAttribute("class") ?? "").split(/\s+/).filter((token) => token.includes("oklch(")),
-  );
-}
-
-describe("MosaicFeatureCenteredMedia — theme tokens (no literal OKLCH)", () => {
-  it("paints every element with theme tokens, never a literal OKLCH colour", () => {
+describe("MosaicFeatureCenteredMedia — theme tokens (no colour literal)", () => {
+  it("paints every element with theme tokens, never a colour literal", () => {
     const { container } = render(
       <MosaicFeatureCenteredMedia
         title="Our features"
@@ -55,7 +45,7 @@ describe("MosaicFeatureCenteredMedia — theme tokens (no literal OKLCH)", () =>
         media={<img src="/test.png" alt="feature media" />}
       />,
     );
-    expect(oklchClassTokens(container)).toEqual([]);
+    expect(scanColourLiterals(container)).toEqual({ literals: [], unrecognised: [] });
     expect(screen.getByText("Our features").getAttribute("class")).toMatch(
       /(?:^|\s)text-foreground(?:\s|$)/,
     );

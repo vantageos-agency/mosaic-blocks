@@ -3,6 +3,7 @@
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { scanColourLiterals } from "../../__tests__/helpers/colour-literals.js";
 import { MosaicPricingCard } from "./MosaicPricingCard.js";
 
 afterEach(() => cleanup());
@@ -73,20 +74,9 @@ describe("MosaicPricingCard", () => {
   });
 });
 
-/** Every class token carrying a literal OKLCH colour, across the whole rendered tree. */
-function oklchClassTokens(root: ParentNode): string[] {
-  const elements = Array.from(root.querySelectorAll("[class]"));
-  // Positive control: the scan saw real elements, so an empty result is a measurement.
-  expect(elements.length).toBeGreaterThan(0);
-  // getAttribute, not .className: an <svg> className is an SVGAnimatedString.
-  return elements.flatMap((el) =>
-    (el.getAttribute("class") ?? "").split(/\s+/).filter((token) => token.includes("oklch(")),
-  );
-}
-
-describe("MosaicPricingCard — theme tokens (no literal OKLCH)", () => {
+describe("MosaicPricingCard — theme tokens (no colour literal)", () => {
   for (const highlighted of [false, true]) {
-    it(`highlighted=${highlighted}: paints every element with theme tokens, never a literal OKLCH colour`, () => {
+    it(`highlighted=${highlighted}: paints every element with theme tokens, never a colour literal`, () => {
       const { container } = render(
         <MosaicPricingCard
           tier="Pro"
@@ -96,7 +86,7 @@ describe("MosaicPricingCard — theme tokens (no literal OKLCH)", () => {
           highlighted={highlighted}
         />,
       );
-      expect(oklchClassTokens(container)).toEqual([]);
+      expect(scanColourLiterals(container)).toEqual({ literals: [], unrecognised: [] });
     });
   }
 
