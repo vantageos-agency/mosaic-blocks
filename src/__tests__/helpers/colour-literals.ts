@@ -47,7 +47,7 @@
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 import tailwindColors from "tailwindcss/colors";
 
 export interface ColourScan {
@@ -85,6 +85,7 @@ const PRESENTATION_ATTRIBUTES = [
 const NON_COLOUR_HINTS = new Set([
   "length",
   "size",
+  // allow-undeclared-theme-token: a Tailwind type-hint name, not a utility
   "bg-size",
   "position",
   "image",
@@ -117,8 +118,12 @@ function fail(message: string): never {
   throw new Error(`colour-literals: ${message}`);
 }
 
+// `__dirname`, not `import.meta.url`: under vitest's jsdom environment the module
+// URL is not a file URL.
+const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
+
 function deriveNamedColours(): Set<string> {
-  const fromHere = createRequire(import.meta.url);
+  const fromHere = createRequire(path.join(REPO_ROOT, "package.json"));
   let csstypeTypes: string;
   try {
     const typesReact = fromHere.resolve("@types/react/package.json");
@@ -137,9 +142,7 @@ function deriveNamedColours(): Set<string> {
 }
 
 function deriveColourPrefixes(): string[] {
-  const guard = fileURLToPath(
-    new URL("../../../scripts/theme-tokens-declared-guard.mjs", import.meta.url),
-  );
+  const guard = path.join(REPO_ROOT, "scripts", "theme-tokens-declared-guard.mjs");
   const list = readFileSync(guard, "utf8").match(/const COLOR_BEARING_PREFIXES = \[([^\]]*)\]/);
   if (!list?.[1]) return fail(`no COLOR_BEARING_PREFIXES array in ${guard}`);
   const prefixes = Array.from(list[1].matchAll(/"([a-z-]+)"/g), (m) => m[1] ?? "");
@@ -244,10 +247,7 @@ function utilityOf(token: string): string {
     else if (ch === "]" || ch === ")") depth--;
     else if (ch === ":" && depth === 0) start = i + 1;
   }
-  return token
-    .slice(start)
-    .replace(/^!|!$/g, "")
-    .replace(/^-/, "");
+  return token.slice(start).replace(/^!|!$/g, "").replace(/^-/, "");
 }
 
 function isColourUtility(root: string): boolean {
