@@ -460,6 +460,8 @@ export function buildPlan(yamlText, opts = {}) {
         conditions,
         rawRun: rewrittenRun,
         rawEnv: { ...baseEnv, ...env },
+        uses: step.uses,
+        with: step.with,
       };
     });
     plan.push({ jobId, jobName: String(job.name ?? jobId), steps });
