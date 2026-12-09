@@ -264,7 +264,8 @@ describe("ci-gate fails closed on what it cannot evaluate", () => {
   it.each([
     ["!=", "github.event_name != 'push'"],
     ["||", "github.event_name == 'push' || github.ref == 'refs/heads/main'"],
-    ["!", "!(github.event_name == 'push')"],
+    // `!` must sit inside `${{ }}`: a bare leading `!` is a YAML tag.
+    ["!", "${{ !(github.event_name == 'push') }}"],
     ["function", "always()"],
     ["bare path", "github.event_name"],
     ["unknown context", "github.actor == 'me'"],
