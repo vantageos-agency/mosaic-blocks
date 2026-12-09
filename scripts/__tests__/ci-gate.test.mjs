@@ -445,6 +445,34 @@ jobs:
     expect(readFileSync(join(f.dir, "change.txt"), "utf8")).toBe("an uncommitted user edit\n");
     expect(git(f.dir, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("feature");
   });
+
+  it("a step that rewrites a tracked file: the file is restored, so a second run in the same checkout is not refused; untracked files are left alone", () => {
+    const f = fullFixture(
+      "jobs:\n  ci:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Rewrites\n        run: |\n          echo regenerated > change.txt\n          echo built > step-output.txt\n",
+    );
+    const headContent = readFileSync(join(f.dir, "change.txt"), "utf8");
+    for (const run of [1, 2]) {
+      const r = f.run(prArgs(f));
+      expect(r.stderr, `run ${run}`).not.toMatch(/uncommitted changes|COULD NOT RESTORE/);
+      expect(r.status, `run ${run}`).toBe(0);
+      expect(r.stdout).toMatch(/STEP 1 Rewrites exit=0/);
+      expect(r.stdout).toContain("CHECKOUT: restored 1 file(s) rewritten by steps: change.txt");
+      expect(readFileSync(join(f.dir, "change.txt"), "utf8")).toBe(headContent);
+      expect(git(f.dir, ["status", "--porcelain", "--untracked-files=no"])).toBe("");
+      expect(git(f.dir, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("feature");
+      expect(readFileSync(join(f.dir, "step-output.txt"), "utf8")).toBe("built\n");
+      expect(git(f.dir, ["status", "--porcelain", "--", "step-output.txt"])).toBe(
+        "?? step-output.txt",
+      );
+    }
+  });
+
+  it("no step rewrites a tracked file: the restore line still says 0", () => {
+    const f = fullFixture();
+    const r = f.run(prArgs(f));
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("CHECKOUT: restored 0 file(s) rewritten by steps: (none)");
+  });
 });
 
 describe("ci-gate ensures the history the guards diff against", () => {
