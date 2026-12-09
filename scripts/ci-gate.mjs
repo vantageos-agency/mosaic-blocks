@@ -33,7 +33,8 @@
  *      github.event_name == 'pull_request'
  *      github.event_name == 'push' && github.ref == 'refs/heads/main'
  *    Implemented exactly that: `<path> == '<literal>'` joined by `&&`, evaluated
- *    left to right with short-circuit, `<path>` in CONTEXT_PATHS below. Any other
+ *    left to right with short-circuit, `<path>` in CONTEXT_PATHS below; `==`
+ *    compares ignoring case, as GitHub's expressions do. Any other
  *    form (`!=`, `||`, `!`, parentheses, a function, a bare path, another
  *    context) -> exit 2 naming the step and the expression. A false condition
  *    prints `SKIPPED <name> — if: <expr> is false for event <e>`.
@@ -61,6 +62,15 @@
  *    CI's steps see the FULL history — the guard probes read historical commits
  *    far behind the merge base — so a shallow checkout is also a gap, fetched
  *    straight with --unshallow. A guard never fails on "no merge base".
+ *
+ * ── CHECKOUT. The steps run on a detached HEAD at the commit already checked out
+ *    (--head), as CI's checkout of a PR is: a checkout left on a branch makes the
+ *    guard probes, which clone it and fetch `+refs/heads/*:refs/heads/*`, hit
+ *    "refusing to fetch into branch ... checked out". A tracked file with
+ *    uncommitted changes refuses (exit 2) before anything moves. The caller's
+ *    branch (or detached sha) is restored at the end — after a failing step, a
+ *    refusal, or SIGINT/SIGTERM/SIGHUP (exit 128+n); a restore that fails is
+ *    printed with the command that finishes it, and never reads as exit 0.
  *
  * OUTPUT, one line per step of the job, in workflow order:
  *   STEP <n> <name> exit=<code>     the step ran; <code> is its exit status
@@ -120,8 +130,18 @@ function parseArgs(argv) {
   return opts;
 }
 
+/** A signal that stops the run: the checkout is restored, then ci:gate exits 128+n. */
+const INTERRUPTS = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
+class Interrupted extends Error {
+  constructor(signal) {
+    super(`interrupted by ${signal}`);
+    this.signal = signal;
+  }
+}
+
 const git = (args, root, { allowFail = false } = {}) => {
   const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  if (r.signal in INTERRUPTS) throw new Interrupted(r.signal);
   if (r.status !== 0 && !allowFail) {
     throw new GateLocalError(`git ${args.join(" ")} failed: ${(r.stderr || "").trim()}`);
   }
@@ -232,7 +252,8 @@ export function evalIf(raw, ctx, where, event) {
         `${where}: \`if: ${raw}\` needs \`${path}\`, which event ${event} was not given (with pull_request, --pr <n> supplies github.ref)`,
       );
     }
-    if (ctx[path] !== literal) return false;
+    // GitHub compares strings ignoring case (`'PULL_REQUEST' == 'pull_request'` is true there).
+    if (String(ctx[path]).toLowerCase() !== literal.toLowerCase()) return false;
   }
   return true;
 }
@@ -309,6 +330,34 @@ export function checkoutDepth(job) {
     );
   }
   return Number(raw) === 0 ? `step ${c.index} \`${c.name}\` (fetch-depth: 0)` : null;
+}
+
+/**
+ * Put the checkout on a detached HEAD at the commit it already sits on, and
+ * return what restoreCheckout needs to give it back. CI's own checkout of a PR is
+ * a detached HEAD; a checkout left on a branch makes every probe that clones it
+ * and fetches `+refs/heads/*:refs/heads/*` hit "refusing to fetch into branch
+ * ... checked out". Same commit, so no measured content changes. A tracked file
+ * with uncommitted changes refuses (exit 2): the run never puts a user change at risk.
+ */
+export function detachCheckout(root) {
+  const dirty = git(["status", "--porcelain", "--untracked-files=no"], root).out;
+  if (dirty) {
+    throw new GateLocalError(
+      `the working tree has uncommitted changes to tracked files — ci:gate runs the steps on a detached HEAD and will not move a dirty checkout; commit or stash first:\n${dirty}`,
+    );
+  }
+  const sha = git(["rev-parse", "HEAD"], root).out;
+  const sym = git(["symbolic-ref", "-q", "HEAD"], root, { allowFail: true });
+  const branch = sym.ok ? sym.out.replace(/^refs\/heads\//, "") : null;
+  if (branch !== null) git(["checkout", "-q", "--detach", sha], root);
+  return { branch, sha };
+}
+
+/** Give the caller back the branch (or the detached sha) detachCheckout saw. */
+export function restoreCheckout(root, saved) {
+  if (saved.branch !== null) git(["checkout", "-q", saved.branch, "--"], root);
+  else git(["checkout", "-q", "--detach", saved.sha], root);
 }
 
 /** The repository's own remote: `origin`, else package.json `repository`. */
@@ -443,6 +492,31 @@ function main(argv) {
     return 0;
   }
 
+  // Signals stop the step, not this process: the finally below restores the checkout.
+  for (const sig of Object.keys(INTERRUPTS)) process.on(sig, () => {});
+  const saved = detachCheckout(REPO_ROOT);
+  console.log(
+    `CHECKOUT: steps run on a detached HEAD at ${saved.sha} (caller's ${saved.branch === null ? "detached HEAD" : `branch ${saved.branch}`} restored at the end)`,
+  );
+  let code;
+  try {
+    code = runSteps(steps, job, ev);
+  } finally {
+    try {
+      restoreCheckout(REPO_ROOT, saved);
+      console.log(`CHECKOUT: restored ${saved.branch ?? `detached HEAD ${saved.sha}`}`);
+    } catch (err) {
+      console.error(
+        `ci:gate COULD NOT RESTORE the caller's checkout (${saved.branch ?? saved.sha}): ${err.message} — run \`git checkout ${saved.branch ?? `--detach ${saved.sha}`}\``,
+      );
+      if (code === 0) code = 2;
+    }
+  }
+  return code;
+}
+
+/** History, then every step in workflow order; returns the exit code. */
+function runSteps(steps, job, ev) {
   const refValues = new Map();
   for (const s of steps) {
     if (s.verdict !== "run") continue;
@@ -477,6 +551,7 @@ function main(argv) {
       env: { ...process.env, ...step.env },
       stdio: "inherit",
     });
+    if (r.signal in INTERRUPTS) throw new Interrupted(r.signal);
     const code = r.status ?? 1;
     console.log(`STEP ${step.index} ${step.name} exit=${code}`);
     if (code === 0) passed++;
@@ -497,6 +572,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (err instanceof GateLocalError) {
       console.error(`ci:gate REFUSES TO RUN — ${err.message}`);
       process.exit(2);
+    }
+    if (err instanceof Interrupted) {
+      console.error(`ci:gate INTERRUPTED by ${err.signal}`);
+      process.exit(INTERRUPTS[err.signal]);
     }
     throw err;
   }

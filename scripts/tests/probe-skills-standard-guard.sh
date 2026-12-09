@@ -81,21 +81,25 @@ log() { echo "[$1] $2"; }
 PRE_PROBE_DIFF="$(cd "$REPO_ROOT" && git diff --stat)"
 
 git clone --quiet "$SOURCE_REPO" "$CLONE"
-# TWO separate fetches, not one combined refspec list. `git clone <path>`
-# maps the SOURCE's `refs/heads/*` onto the new clone's `refs/remotes/origin/*`
-# — so if the source repo (a shared common .git across many worktrees) has a
-# STALE local `main` branch sitting alongside a fresh `refs/remotes/origin/main`
-# (verified locally: local `main` was 2 commits behind origin/main), the fresh
-# clone's own `origin/main` inherits the STALE value, not the fresh one.
-# A single combined `git fetch ... refspec1 refspec2` aborts ENTIRELY the
-# moment refspec1 hits a "refusing to fetch into branch checked out" conflict
-# (the source's OWN currently-checked-out branch, e.g. gamma/design-skills-adopt),
-# silently skipping refspec2 as well — which is exactly the refspec that would
-# have corrected origin/main. Splitting them means the heads-refspec's known,
-# expected failure (source has a branch checked out — always true for a
-# worktree) cannot swallow the remotes-refspec's success.
-git -C "$CLONE" fetch --quiet "$SOURCE_REPO" '+refs/remotes/origin/*:refs/remotes/origin/*' 2>/dev/null || true
-git -C "$CLONE" fetch --quiet "$SOURCE_REPO" '+refs/heads/*:refs/heads/*' 2>/dev/null || true
+# TWO separate fetches, in this order. `git clone <path>` maps the SOURCE's
+# `refs/heads/*` onto the clone's `refs/remotes/origin/*` — so if the source
+# repo (a shared common .git across many worktrees) has a STALE local `main`
+# beside a fresh `refs/remotes/origin/main` (verified locally: local `main` was
+# 2 commits behind origin/main), the clone's `origin/main` inherits the STALE
+# value. The first fetch overwrites it with the source's own remote-tracking refs.
+# The second pulls the source's local branches; --update-head-ok because the
+# clone has the source's checked-out branch checked out too, and git otherwise
+# refuses the whole fetch ("refusing to fetch into branch ... checked out").
+# Neither is silenced: a fetch that fails leaves the probe unable to judge,
+# which is exit 2, never 1 and never 0.
+if ! git -C "$CLONE" fetch --quiet "$SOURCE_REPO" '+refs/remotes/origin/*:refs/remotes/origin/*'; then
+  echo "probe: cannot fetch the remote-tracking refs of $SOURCE_REPO into the clone (git's error above) — could not judge, exit 2." >&2
+  exit 2
+fi
+if ! git -C "$CLONE" fetch --quiet --update-head-ok "$SOURCE_REPO" '+refs/heads/*:refs/heads/*'; then
+  echo "probe: cannot fetch the branches of $SOURCE_REPO into the clone (git's error above) — could not judge, exit 2." >&2
+  exit 2
+fi
 git -C "$CLONE" config user.name "mosaic-blocks probe"
 git -C "$CLONE" config user.email "probe@vantageos.invalid"
 
@@ -115,8 +119,8 @@ for candidate in origin/main main; do
   fi
 done
 if [ -z "$base" ]; then
-  echo "probe: no base commit resolvable (tried: main, origin/main) in the clone." >&2
-  exit 1
+  echo "probe: no base commit resolvable (tried: origin/main, main) in the clone — could not judge, exit 2." >&2
+  exit 2
 fi
 
 install_guard() {
