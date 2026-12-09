@@ -79,7 +79,14 @@ git clone --quiet "$SOURCE_REPO" "$CLONE"
 # pull_request has NO local `main` — just the remote-tracking `origin/main` —
 # so the clone above would land with no base to diff against at all. Pull every
 # ref explicitly, and the clone carries the same history wherever it runs.
-git -C "$CLONE" fetch --quiet "$SOURCE_REPO" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*' 2>/dev/null || true
+# --update-head-ok: the clone has the source's checked-out branch checked out
+# too, and without it git refuses the WHOLE fetch ("refusing to fetch into
+# branch ... checked out"), origin/main included. Never silenced: a fetch that
+# fails leaves the probe unable to judge, which is exit 2, never 1 and never 0.
+if ! git -C "$CLONE" fetch --quiet --update-head-ok "$SOURCE_REPO" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*'; then
+  echo "probe: cannot fetch the refs of $SOURCE_REPO into the clone (git's error above) — could not judge, exit 2." >&2
+  exit 2
+fi
 
 # The probe COMMITS inside this scratch clone, so it needs an identity. A CI
 # runner has none configured — the author's box does, which is exactly why this
@@ -203,8 +210,8 @@ done
 if [ -z "$base" ]; then
   echo "probe: no base commit resolvable (tried: main, origin/main) in the clone." >&2
   echo "probe: refusing to run — a probe with no base has nothing to diff against," >&2
-  echo "probe: and a setup failure must never be read as a pass." >&2
-  exit 1
+  echo "probe: and a setup failure must never be read as a pass (could not judge, exit 2)." >&2
+  exit 2
 fi
 (cd "$CLONE" && git checkout -- scripts/release-artifacts-guard.mjs 2>/dev/null || rm -f scripts/release-artifacts-guard.mjs; git checkout -- scripts/docs-counts-shared.mjs 2>/dev/null || rm -f scripts/docs-counts-shared.mjs; git checkout -- scripts/docs-counts.mjs 2>/dev/null || rm -f scripts/docs-counts.mjs; git clean -fdq && git checkout --quiet -b probe-pass-clean "$base")
 echo "// probe: harmless new file, no release artifact touched" > "$CLONE/src/probe-harmless.ts"

@@ -96,7 +96,14 @@ log() { echo "[$1] $2"; }
 PRE_PROBE_DIFF="$(cd "$REPO_ROOT" && git diff --stat)"
 
 git clone --quiet "$SOURCE_REPO" "$CLONE"
-git -C "$CLONE" fetch --quiet "$SOURCE_REPO" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*' 2>/dev/null || true
+# --update-head-ok: the clone has the source's checked-out branch checked out
+# too, and without it git refuses the WHOLE fetch ("refusing to fetch into
+# branch ... checked out"), origin/main included. Never silenced: a fetch that
+# fails leaves the probe unable to judge, which is exit 2, never 1 and never 0.
+if ! git -C "$CLONE" fetch --quiet --update-head-ok "$SOURCE_REPO" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*'; then
+  echo "probe: cannot fetch the refs of $SOURCE_REPO into the clone (git's error above) — could not judge, exit 2." >&2
+  exit 2
+fi
 
 git -C "$CLONE" config user.name "mosaic-blocks probe"
 git -C "$CLONE" config user.email "probe@vantageos.invalid"
@@ -127,8 +134,8 @@ for candidate in main origin/main; do
 done
 if [ -z "$BASE" ]; then
   echo "probe: no base commit resolvable (tried: main, origin/main) in the clone." >&2
-  echo "probe: refusing to run — a probe with no base has nothing to diff against." >&2
-  exit 1
+  echo "probe: refusing to run — a probe with no base has nothing to diff against (could not judge, exit 2)." >&2
+  exit 2
 fi
 
 # ---------------------------------------------------------------------------
