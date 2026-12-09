@@ -54,7 +54,7 @@ const resolveWorkspaceId = (orgId: string | null) => {
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <MosaicMultiTenantProvider
-      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src
+      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
       publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
       resolveWorkspaceId={resolveWorkspaceId}
     >
@@ -89,7 +89,7 @@ import { MosaicSignInLayout } from "@vantageos/mosaic-blocks";
 export default function SignInPage() {
   return (
     <MosaicSignInLayout
-      clerkSignIn={SignIn} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 SignIn (path is only allowed with routing="path"): component type defect to fix in src
+      clerkSignIn={SignIn} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 SignIn (path is only allowed with routing="path"): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
       signUpUrl="/sign-up"
       afterSignInUrl="/dashboard"
       headline="Welcome back"
@@ -107,7 +107,7 @@ import { MosaicSignUpLayout } from "@vantageos/mosaic-blocks";
 export default function SignUpPage() {
   return (
     <MosaicSignUpLayout
-      clerkSignUp={SignUp} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 SignUp (path is only allowed with routing="path"): component type defect to fix in src
+      clerkSignUp={SignUp} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 SignUp (path is only allowed with routing="path"): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
       signInUrl="/sign-in"
       afterSignUpUrl="/onboarding"
     />
@@ -445,7 +445,7 @@ import { MosaicMultiTenantProvider } from "@vantageos/mosaic-blocks";
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <MosaicMultiTenantProvider
-      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src
+      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
       publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
       appearance={{
         variables: {

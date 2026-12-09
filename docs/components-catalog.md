@@ -236,7 +236,7 @@ const resolveWorkspaceId = (orgId: string | null) => {
 export default function Providers({ children }: { children: React.ReactNode }) {
   return (
     <MosaicMultiTenantProvider
-      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src
+      clerkProvider={ClerkProvider} // docs-typecheck: expect-error TS2322 — the prop type rejects @clerk/nextjs 7 ClerkProvider (async, children required): component type defect to fix in src, task k17cy8hdkmahb7e26m0c5yb5dn8kryew
       publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
       resolveWorkspaceId={resolveWorkspaceId}
     >
