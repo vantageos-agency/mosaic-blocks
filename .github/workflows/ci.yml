@@ -280,9 +280,15 @@ jobs:
       # ── 10. Sandbox install + build (Next.js — Rule #19) ─────────────────────
       #    The sandbox is a standalone pnpm project (not a workspace member).
       #    Install its deps first (including the freshly built local lib via file:..).
+      #    `pnpm sandbox:install` first checks sandbox/pnpm-lock.yaml against pnpm's
+      #    resolution of the CURRENT manifests, root package.json included: a frozen
+      #    install alone compares only the sandbox's own specifiers and accepts a
+      #    lockfile left stale by a root manifest change. Then the frozen install.
       - name: Install sandbox dependencies
-        working-directory: sandbox
-        run: pnpm install --frozen-lockfile
+        run: pnpm sandbox:install
+
+      - name: Probe — sandbox lockfile check bites
+        run: bash scripts/tests/probe-sandbox-lockfile-drift.sh
 
       - name: Sandbox build
         run: pnpm sandbox:build
