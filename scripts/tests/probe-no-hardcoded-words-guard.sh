@@ -25,6 +25,10 @@
 #   6-8. ratchet grown / stale / reviewer-reinject — see below.
 #   C1-C5. PASS C rendered-child position, one lowercase word per form (see the
 #      PASS C section), plus its near-miss MUST_PASS and an unwalkable-value MUST_REFUSE.
+#   D1-D7. PASS D (inline CSS declaration list in a style position): seven
+#      colon-bearing literals that must stay red — rendered children, text
+#      attributes, a CSS-looking string outside a style position, and two style
+#      strings outside the derived csstype domain. See the PASS D section.
 #   9. ratchet LOOSE BUDGET — a real BASELINE row's declared `maxCount`
 #      widened above its actual bundle count (8 -> 99 for "Select "), with
 #      ZERO component change. This is the exact hole a reviewer proved by
@@ -37,6 +41,9 @@
 #      WAI-ARIA enum values, kebab data-slot identifiers, camelCase SVG
 #      attribute values, and a KeyboardEvent.key comparison — must add ZERO
 #      new offenders to the baseline count.
+#   P1-P5. PASS D: the real reorderable-list style string, and a CSS
+#      declaration list in each of the four style positions (object `style`,
+#      `.style.cssText =`, `.style =`, `setAttribute("style", ...)`).
 #   7. A genuine violation carrying the WRITTEN, anchored
 #      `// allow-hardcoded-word: <reason>` marker immediately above it — must
 #      NOT be reported.
@@ -1654,6 +1661,233 @@ PYEOF
   fi
 fi
 (cd "$CLONE" && git checkout --quiet "$BASE" -- . && git clean -fdq && git checkout --quiet "$BASE" && git branch -D --quiet probe-block-loose)
+
+# ---------------------------------------------------------------------------
+# PASS D — inline CSS declaration list in a STYLE position (task
+# k178g7h8x47pzkcysxc2wwcxbn8ksmy0).
+#
+# DOMAIN of the CONTENT, derived (never typed): the CSS property names are every
+# property-signature name of csstype's `PropertiesHyphen` and of every interface
+# it extends — read by the guard from the `csstype` that `@types/react` resolves
+# (the type `React.CSSProperties` is checked against; MDN-generated).
+# DOMAIN of the CONTEXT, derived from the HTML `style` attribute and the CSSOM
+# `cssText` setter (`style` is [PutForwards=cssText]): the value of a `style`
+# property in an object literal, `x.style.cssText = s`, `x.style = s`,
+# `x.setAttribute("style", s)`. Both halves are required; either alone passes
+# nothing.
+# MUST_PASS (one seeded fixture, the three non-object positions + an object
+# one, plus the REAL reorderable-list string on the clean baseline):
+#   P1 the real `style: "touch-action:none;user-select:none"` (baseline bundle)
+#   P2 `{ style: "cursor:grab;touch-action:none" }`
+#   P3 `el.style.cssText = "pointer-events:none;opacity:0.5;"`
+#   P4 `el.style = "cursor:default;touch-action:none"`
+#   P5 `el.setAttribute("style", "-webkit-user-select:none;user-select:none")`
+# MUST_BLOCK (one per form that must stay red despite a colon):
+#   D1 rendered child "Note: delete"           (MosaicCallout title, foreign)
+#   D2 rendered child "Status: none"           (MosaicCallout body, foreign)
+#   D3 `title="Width:auto"`                    (MosaicIntegrationsBadge, foreign)
+#   D4 `aria-label="display:none"`             (MosaicAvatar, foreign; a lowercase
+#                                              CSS-shaped value PASS A alone passes)
+#   D5 `label: "cursor:grab;touch-action:none"` (CSS-looking, NOT a style position)
+#   D6 `style: "zqcssprobe:none;cursor:grab"`  (style position, property outside
+#                                              the derived domain)
+#   D7 `style: "cursor:grab;content:Delete"`   (style position, real property,
+#                                              word value)
+# MUST_REFUSE: the property domain unreadable (`@types/react` moved away) ->
+#   exit 2 naming csstype, never a pass and never exit 1.
+# ---------------------------------------------------------------------------
+CSS_SEED_DIR="src/components/probe-css-declaration-seed"
+if [ -e "$CLONE/$CSS_SEED_DIR" ] || grep -rqF "zqcssprobe" "$CLONE/src"; then
+  echo "probe: PASS D seed path or nonce already exists in the clone's sources — not a subject this probe controls. Refusing to run the PASS D cases." >&2
+  exit 1
+fi
+
+# P1 — the real string, on the clean baseline the probe already built.
+MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
+if [ -z "$BASELINE_COUNT" ]; then
+  FAILURES+=("MUST_PASS css P1 — no baseline build to read")
+elif ! grep -qF 'style: "touch-action:none;user-select:none"' "$SCRATCH/baseline-index.cjs"; then
+  FAILURES+=("MUST_PASS css P1 — the real reorderable-list style string is not in the baseline bundle in the \`style:\` position — probe invalid")
+elif echo "$baseline_output" | grep -E '^  - ' | grep -qF 'touch-action:none;user-select:none'; then
+  FAILURES+=("MUST_PASS css P1 — the guard named the real reorderable-list style string on the clean baseline")
+  log MUST_PASS "FAIL — css P1 — real reorderable-list string named"
+else
+  MUST_PASS_PASS=$((MUST_PASS_PASS + 1))
+  log MUST_PASS "PASS — css P1 — real \`style: \"touch-action:none;user-select:none\"\` in the baseline bundle, not named"
+fi
+
+# MUST_BLOCK D1-D7 — one tree, one build.
+git -C "$CLONE" checkout --quiet -B probe-css-block "$BASE"
+python3 - "$CLONE" <<'CSSBLOCKEOF'
+import sys
+root = sys.argv[1]
+def mutate(rel, needle, replacement):
+    path = f"{root}/{rel}"
+    with open(path) as f:
+        text = f.read()
+    if text.count(needle) != 1:
+        raise SystemExit(f"probe: injection anchor not found exactly once in {path}")
+    with open(path, "w") as f:
+        f.write(text.replace(needle, replacement))
+mutate("src/components/callout/MosaicCallout.tsx",
+       '<p className="font-medium">{title}</p>',
+       '<p className="font-medium">{title}Note: delete</p>')
+mutate("src/components/callout/MosaicCallout.tsx",
+       '{children ? <div className="text-muted-foreground">{children}</div> : null}',
+       '{children ? <div className="text-muted-foreground">{children}Status: none</div> : null}')
+mutate("src/components/integrations-badge/MosaicIntegrationsBadge.tsx",
+       '        className={cn(badgeClass, hoverClass, className)}\n',
+       '        title="Width:auto"\n        className={cn(badgeClass, hoverClass, className)}\n')
+mutate("src/components/avatar/MosaicAvatar.tsx",
+       '      data-slot="avatar"\n',
+       '      data-slot="avatar"\n      aria-label="display:none"\n')
+CSSBLOCKEOF
+mkdir -p "$CLONE/$CSS_SEED_DIR"
+cat > "$CLONE/$CSS_SEED_DIR/probeCssDeclarationBlock.ts" <<'SEEDEOF'
+export const probeCssDeclarationBlock = {
+  item: { label: "cursor:grab;touch-action:none" },
+  unknownProperty: { style: "zqcssprobe:none;cursor:grab" },
+  wordValue: { style: "cursor:grab;content:Delete" },
+};
+SEEDEOF
+printf '\nexport { probeCssDeclarationBlock } from "./components/probe-css-declaration-seed/probeCssDeclarationBlock";\n' >> "$CLONE/src/index.ts"
+# label|value|source file|source anchor|bundle anchor|reason fragment the output must carry
+CSS_BLOCK_FORMS=(
+  "D1 rendered child|Note: delete|src/components/callout/MosaicCallout.tsx|{title}Note: delete|\"Note: delete\"|rendered JSX child"
+  "D2 rendered child|Status: none|src/components/callout/MosaicCallout.tsx|{children}Status: none|\"Status: none\"|rendered JSX child"
+  "D3 title prop|Width:auto|src/components/integrations-badge/MosaicIntegrationsBadge.tsx|title=\"Width:auto\"|title: \"Width:auto\"|text-bearing attribute"
+  "D4 aria-label prop|display:none|src/components/avatar/MosaicAvatar.tsx|aria-label=\"display:none\"|\"aria-label\": \"display:none\"|text-bearing attribute"
+  "D5 CSS-looking, non-style position|cursor:grab;touch-action:none|$CSS_SEED_DIR/probeCssDeclarationBlock.ts|label: \"cursor:grab;touch-action:none\"|label: \"cursor:grab;touch-action:none\"|unclassified shape"
+  "D6 style position, property outside the domain|zqcssprobe:none;cursor:grab|$CSS_SEED_DIR/probeCssDeclarationBlock.ts|style: \"zqcssprobe:none;cursor:grab\"|style: \"zqcssprobe:none;cursor:grab\"|\"zqcssprobe\" is not a CSS property name"
+  "D7 style position, word value|cursor:grab;content:Delete|$CSS_SEED_DIR/probeCssDeclarationBlock.ts|style: \"cursor:grab;content:Delete\"|style: \"cursor:grab;content:Delete\"|value token \"Delete\""
+)
+CSS_LANDED=true
+for case_desc in "${CSS_BLOCK_FORMS[@]}"; do
+  IFS='|' read -r _label _value rel anchor _bundle _reason <<< "$case_desc"
+  if ! grep -qF -- "$anchor" "$CLONE/$rel"; then
+    FAILURES+=("MUST_BLOCK css injection \"$anchor\" did NOT land in $rel — probe invalid")
+    CSS_LANDED=false
+  fi
+done
+if [ "$CSS_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
+  (cd "$CLONE" && git add -A && git commit --quiet -m "probe: colon-bearing words that must stay red (PASS D near-misses)")
+  log INFO "building PASS D block tree (this takes ~15-25s)..."
+  if ! build_clone; then
+    FAILURES+=("MUST_BLOCK css build — pnpm build failed on the mutated tree")
+    MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + ${#CSS_BLOCK_FORMS[@]}))
+  else
+    set +e
+    output="$(run_guard 2>&1)"
+    status=$?
+    set -e
+    for case_desc in "${CSS_BLOCK_FORMS[@]}"; do
+      IFS='|' read -r label value _rel _anchor bundle_anchor reason <<< "$case_desc"
+      MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
+      if ! grep -qF -- "$bundle_anchor" "$CLONE/dist/index.cjs"; then
+        FAILURES+=("MUST_BLOCK css $label — \`$bundle_anchor\` never reached dist/index.cjs — probe invalid")
+        log MUST_BLOCK "FAIL — css $label — mutation did not reach the bundle"
+      elif [ "$status" -eq 1 ] && echo "$output" | grep -A1 -F -- "— \"$value\"" | grep -qF -- "$reason"; then
+        MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
+        log MUST_BLOCK "PASS — css $label — exit 1, named \"$value\" ($reason)"
+      else
+        FAILURES+=("MUST_BLOCK css $label — guard exited $status or did not name \"$value\" with \"$reason\"")
+        log MUST_BLOCK "FAIL — css $label — exit=$status"
+      fi
+    done
+    css_block_count="$(echo "$output" | grep -c '^  - ' || true)"
+    expected=$((BASELINE_COUNT + ${#CSS_BLOCK_FORMS[@]}))
+    if [ "$css_block_count" -ne "$expected" ]; then
+      FAILURES+=("MUST_BLOCK css — offender count is $css_block_count, expected exactly $expected (baseline $BASELINE_COUNT + ${#CSS_BLOCK_FORMS[@]} forms)")
+    fi
+  fi
+else
+  MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + ${#CSS_BLOCK_FORMS[@]}))
+fi
+(cd "$CLONE" && git checkout --quiet "$BASE" -- . && git clean -fdq && git checkout --quiet "$BASE" && git branch -D --quiet probe-css-block)
+
+# MUST_PASS P2-P5 — the four style positions, seeded, one build.
+git -C "$CLONE" checkout --quiet -B probe-css-pass "$BASE"
+mkdir -p "$CLONE/$CSS_SEED_DIR"
+cat > "$CLONE/$CSS_SEED_DIR/probeCssDeclarationPass.ts" <<'SEEDEOF'
+export const probeCssDeclarationPassAttrs = { style: "cursor:grab;touch-action:none" };
+
+export function probeCssDeclarationPassApply(el: HTMLElement): void {
+  el.style.cssText = "pointer-events:none;opacity:0.5;";
+  (el as unknown as { style: string }).style = "cursor:default;touch-action:none";
+  el.setAttribute("style", "-webkit-user-select:none;user-select:none");
+}
+SEEDEOF
+printf '\nexport { probeCssDeclarationPassAttrs, probeCssDeclarationPassApply } from "./components/probe-css-declaration-seed/probeCssDeclarationPass";\n' >> "$CLONE/src/index.ts"
+CSS_PASS_FORMS=(
+  "P2 object style property|style: \"cursor:grab;touch-action:none\""
+  "P3 .style.cssText assignment|.style.cssText = \"pointer-events:none;opacity:0.5;\""
+  "P4 .style assignment|.style = \"cursor:default;touch-action:none\""
+  "P5 setAttribute(\"style\", ...)|setAttribute(\"style\", \"-webkit-user-select:none;user-select:none\")"
+)
+MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + ${#CSS_PASS_FORMS[@]}))
+CSS_PASS_LANDED=true
+for case_desc in "${CSS_PASS_FORMS[@]}"; do
+  IFS='|' read -r label anchor <<< "$case_desc"
+  if ! grep -qF -- "$anchor" "$CLONE/$CSS_SEED_DIR/probeCssDeclarationPass.ts"; then
+    FAILURES+=("MUST_PASS css $label — seeded fixture did NOT land — probe invalid")
+    CSS_PASS_LANDED=false
+  fi
+done
+if [ "$CSS_PASS_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
+  (cd "$CLONE" && git add -A && git commit --quiet -m "probe: CSS declaration lists in the four style positions")
+  log INFO "building PASS D pass tree (this takes ~15-25s)..."
+  if ! build_clone; then
+    FAILURES+=("MUST_PASS css build — pnpm build failed")
+  else
+    set +e
+    output="$(run_guard 2>&1)"
+    status=$?
+    set -e
+    css_pass_count="$(echo "$output" | grep -c '^  - ' || true)"
+    for case_desc in "${CSS_PASS_FORMS[@]}"; do
+      IFS='|' read -r label anchor <<< "$case_desc"
+      value="$(printf '%s' "$anchor" | sed -E 's/.*"([^"]*)"\)?$/\1/')"
+      if ! grep -qF -- "$anchor" "$CLONE/dist/index.cjs"; then
+        FAILURES+=("MUST_PASS css $label — \`$anchor\` never reached dist/index.cjs in that form — probe invalid")
+        log MUST_PASS "FAIL — css $label — mutation did not reach the bundle"
+      elif echo "$output" | grep -E '^  - ' | grep -qF -- "\"$value\""; then
+        FAILURES+=("MUST_PASS css $label — guard named \"$value\"")
+        log MUST_PASS "FAIL — css $label — named"
+      elif [ "$css_pass_count" -ne "$BASELINE_COUNT" ]; then
+        FAILURES+=("MUST_PASS css $label — offender count $css_pass_count vs baseline $BASELINE_COUNT")
+        log MUST_PASS "FAIL — css $label — count $css_pass_count vs $BASELINE_COUNT"
+      else
+        MUST_PASS_PASS=$((MUST_PASS_PASS + 1))
+        log MUST_PASS "PASS — css $label — \"$value\" in the bundle, not named (exit $status, count $css_pass_count = baseline)"
+      fi
+    done
+
+    # MUST_REFUSE — the property domain cannot be read.
+    MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 1))
+    REACT_TYPES="$CLONE/node_modules/@types/react"
+    mv "$REACT_TYPES" "$SCRATCH/react-types-moved"
+    if [ -e "$REACT_TYPES" ]; then
+      FAILURES+=("MUST_REFUSE css domain — node_modules/@types/react still present after the move — probe invalid")
+    else
+      set +e
+      output="$(run_guard 2>&1)"
+      status=$?
+      set -e
+      if [ "$status" -eq 2 ] && echo "$output" | grep -qF "REFUSING TO JUDGE" && echo "$output" | grep -qF "csstype"; then
+        MUST_REFUSE_PASS=$((MUST_REFUSE_PASS + 1))
+        log MUST_REFUSE "PASS — css property domain unreadable — exited 2, REFUSED TO JUDGE, named csstype"
+      else
+        FAILURES+=("MUST_REFUSE css domain — guard exited $status (expected 2 naming csstype) — output: $output")
+        log MUST_REFUSE "FAIL — css property domain unreadable — exit=$status"
+      fi
+    fi
+    mv "$SCRATCH/react-types-moved" "$REACT_TYPES"
+    if [ ! -e "$REACT_TYPES/package.json" ]; then
+      FAILURES+=("MUST_REFUSE css domain — node_modules/@types/react NOT restored")
+    fi
+  fi
+fi
+(cd "$CLONE" && git checkout --quiet "$BASE" -- . && git clean -fdq && git checkout --quiet "$BASE" && git branch -D --quiet probe-css-pass)
 
 # ---------------------------------------------------------------------------
 # MUST_PASS #6 — a brand-new, harmless component using ONLY legitimate
