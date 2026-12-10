@@ -7,8 +7,8 @@
     "class-variance-authority"
   ],
   "registryDependencies": [
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.42-alpha/r/mosaic-badge.json",
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.42-alpha/r/mosaic-card.json"
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.43-alpha/r/mosaic-badge.json",
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.43-alpha/r/mosaic-card.json"
   ],
   "files": [
     {
