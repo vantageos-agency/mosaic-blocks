@@ -7,7 +7,7 @@
  * props are unchanged.
  *
  * jsdom lays nothing out, so the geometry is given: a 1024x768 viewport, an anchor
- * rectangle per test, and a 200x100 popup.
+ * rectangle per test, and a 200x100 popup measured where its inline style puts it.
  */
 import { render } from "@testing-library/react";
 import * as React from "react";
@@ -21,9 +21,30 @@ const VIEWPORT = { width: 1024, height: 768 };
 const saved = {
   offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth"),
   offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight"),
+  getBoundingClientRect: Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    "getBoundingClientRect",
+  ),
 };
 
 beforeAll(() => {
+  // Every element but the anchor (which sets its own) measures as the popup, at the
+  // place its inline left / top put it — what a browser would report after layout.
+  Element.prototype.getBoundingClientRect = function rect(this: HTMLElement) {
+    const left = Number.parseFloat(this.style?.left ?? "") || 0;
+    const top = Number.parseFloat(this.style?.top ?? "") || 0;
+    return {
+      x: left,
+      y: top,
+      left,
+      top,
+      width: POPUP.width,
+      height: POPUP.height,
+      right: left + POPUP.width,
+      bottom: top + POPUP.height,
+      toJSON() {},
+    } as DOMRect;
+  };
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
     configurable: true,
     get: () => POPUP.width,
@@ -46,6 +67,9 @@ afterAll(() => {
   for (const prop of ["offsetWidth", "offsetHeight"] as const) {
     const descriptor = saved[prop];
     if (descriptor) Object.defineProperty(HTMLElement.prototype, prop, descriptor);
+  }
+  if (saved.getBoundingClientRect) {
+    Object.defineProperty(Element.prototype, "getBoundingClientRect", saved.getBoundingClientRect);
   }
   Reflect.deleteProperty(document.documentElement, "clientWidth");
   Reflect.deleteProperty(document.documentElement, "clientHeight");

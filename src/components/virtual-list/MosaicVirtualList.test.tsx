@@ -82,7 +82,11 @@ describe("MosaicVirtualList — windowing (D2)", () => {
   it("moves the mounted window when the list scrolls", () => {
     mount();
     const list = screen.getByRole("list", { name: "Rows" });
-    Object.defineProperty(list, "scrollTop", { configurable: true, writable: true, value: 2500 * ROW });
+    Object.defineProperty(list, "scrollTop", {
+      configurable: true,
+      writable: true,
+      value: 2500 * ROW,
+    });
     act(() => {
       fireEvent.scroll(list);
     });
