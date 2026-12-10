@@ -12,7 +12,11 @@ import userEvent from "@testing-library/user-event";
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { stubGetAnimations } from "../../__tests__/helpers/stub-get-animations.js";
 import { MosaicPopover } from "./MosaicPopover.js";
+
+// MosaicPopover is a @ui-sdk/core popup: jsdom needs getAnimations for its exit.
+stubGetAnimations();
 
 function Harness({
   open,
