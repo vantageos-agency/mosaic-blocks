@@ -4,7 +4,7 @@
  * Run 1: RED (no impl yet)
  * Run 2: GREEN (after MosaicPopover.tsx exists)
  *
- * Built on @base-ui/react/popover.
+ * Built on @ui-sdk/core's createPopup (popoverPreset) since UI SDK wave 2.
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -62,14 +62,16 @@ describe("MosaicPopover", () => {
 
   it("renders with data-slot='popover' on the popup root", () => {
     render(<Harness open onOpenChange={() => {}} />);
-    // Popover.Portal renders into document.body, outside the RTL container.
     expect(document.querySelector('[data-slot="popover"]')).toBeTruthy();
   });
 
   it("positions the popup relative to the supplied anchor", () => {
     render(<Harness open onOpenChange={() => {}} />);
-    const positioner = document.querySelector('[data-slot="popover-positioner"]');
-    expect(positioner).toBeTruthy();
+    // The UI SDK popup positions the popup element itself (no separate positioner
+    // wrapper): it carries the side and alignment it was placed on.
+    const popup = document.querySelector('[data-slot="popover"]');
+    expect(popup?.getAttribute("data-side")).toBe("bottom");
+    expect(popup?.getAttribute("data-align")).toBe("start");
   });
 
   it("calls onOpenChange(false) on Escape key", () => {
@@ -115,21 +117,17 @@ describe("MosaicPopover", () => {
 
   // NOT COVERED — flagged, not faked green.
   //
-  // With `modal="trap-focus"` (or `modal={true}`), Base UI's real focus trap
-  // relies on the BROWSER's native Tab-key focus traversal landing on
-  // `[data-base-ui-focus-guard]` sentinel elements, which its own focusin
-  // handler then redirects back inside the popup. jsdom implements neither:
-  // `fireEvent.keyDown(el, { key: "Tab" })` does not move
+  // With `modal="trap-focus"` (or `modal={true}`), the focus trap comes from
+  // @ui-sdk/core's popup layer and acts on the BROWSER's native Tab traversal.
+  // jsdom has none: `fireEvent.keyDown(el, { key: "Tab" })` does not move
   // `document.activeElement`, and `userEvent.tab()` performs its own DOM
-  // traversal that never consults the guard sentinels, so an assertion here
-  // would be green whether the trap is wired or not (verified: the same
-  // finding is already documented for MosaicDrawer, which trap-traps under
-  // `modal` `true` via the identical Base UI primitive).
+  // traversal, so an assertion here would be green whether the trap is wired
+  // or not (the popup renders after the outside button, so Tab from its last
+  // entry never reaches that button in document order anyway).
   //
-  // The trap is exercised for real via `@base-ui/react`'s own test suite (a
-  // locked, audited dependency — see package.json) and via manual /
-  // Storybook keyboard QA, not by a jsdom unit assertion here.
-  it.skip("traps focus inside the popup when modal='trap-focus' (jsdom cannot simulate native Tab traversal past focus-guard sentinels — see comment above; verified via @base-ui/react's own suite + manual QA)", async () => {
+  // The trap is left to a real browser (manual / Storybook keyboard QA), not
+  // to a jsdom unit assertion here.
+  it.skip("traps focus inside the popup when modal='trap-focus' (jsdom cannot simulate native Tab traversal — see comment above; left to real-browser QA)", async () => {
     const user = userEvent.setup();
     render(<Harness open onOpenChange={() => {}} modal="trap-focus" />);
     const outside = screen.getByTestId("outside-el");

@@ -1227,6 +1227,10 @@ export type {
   ReorderableVirtualize,
 } from "./components/reorderable-list/MosaicReorderableList.js";
 
+// ── virtual list: only the rows in view are mounted (@ui-sdk/core createVirtualizer)
+export { MosaicVirtualList } from "./components/virtual-list/MosaicVirtualList.js";
+export type { MosaicVirtualListProps } from "./components/virtual-list/MosaicVirtualList.js";
+
 // ── registre: the registry-screen blocks (HeroUI + lucide) are exported from
 // src/registre.ts (`@vantageos/mosaic-blocks/registre`); GrilleRegistre and its
 // theme helpers (AG Grid) from src/grid.ts (`@vantageos/mosaic-blocks/grid`).
