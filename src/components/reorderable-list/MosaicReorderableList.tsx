@@ -19,6 +19,12 @@
  * the DOM. A pointer drag then reorders among the rendered rows; a keyboard move
  * (Home / End / arrows) reaches the whole list. `threshold`, `rowHeight` and
  * `viewportHeight` are props — this module holds no number of its own.
+ *
+ * Typeahead (opt-in): pass `getTypeaheadLabel` and typing printable characters
+ * moves focus to the next row whose label starts with the typed text (the SDK's
+ * `createTypeahead`), wrapping past the end. It searches the whole list: in a
+ * windowed list, a row out of view is scrolled in, then focused. While an item is
+ * picked up, typed characters do nothing.
  */
 import { type ReorderMessage, createVirtualizer } from "@ui-sdk/core";
 import { type PartProps, createParts } from "@ui-sdk/react/primitive";
@@ -60,6 +66,11 @@ export interface MosaicReorderableListProps {
   labels: ReorderableListLabels;
   /** Custom row content; default is `item.label`. */
   renderItem?: (item: ReorderableItem) => React.ReactNode;
+  /**
+   * The text keyboard typeahead matches for an item (e.g. `(item) => item.label`).
+   * Without it, typed characters do nothing.
+   */
+  getTypeaheadLabel?: (item: ReorderableItem) => string;
   virtualize?: ReorderableVirtualize;
   className?: string;
   itemClassName?: string;
@@ -82,6 +93,7 @@ export function MosaicReorderableList({
   onReorder,
   labels,
   renderItem,
+  getTypeaheadLabel,
   virtualize,
   className,
   itemClassName,
@@ -90,6 +102,17 @@ export function MosaicReorderableList({
   const byId = React.useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const value = React.useMemo(() => items.map((item) => item.id), [items]);
   const windowed = virtualize !== undefined && items.length > virtualize.threshold;
+  // Set by the windowed body: scrolls a row into the window so typeahead can focus it.
+  const revealRef = React.useRef<((key: string) => void) | null>(null);
+  const typeahead = getTypeaheadLabel
+    ? {
+        typeaheadLabel: (key: string) => {
+          const item = byId.get(key);
+          return item ? getTypeaheadLabel(item) : undefined;
+        },
+        reveal: (key: string) => revealRef.current?.(key),
+      }
+    : undefined;
 
   return (
     <>
@@ -101,6 +124,7 @@ export function MosaicReorderableList({
         onValueChange={(next: string[]) => onReorder(next)}
         label={(key: string) => byId.get(key)?.label}
         message={labels.message}
+        {...typeahead}
         aria-label={labels.list}
         aria-roledescription={labels.listRoleDescription}
         className={className}
@@ -113,6 +137,7 @@ export function MosaicReorderableList({
               order={order}
               byId={byId}
               rowHeight={virtualize.rowHeight}
+              revealRef={revealRef}
               labels={labels}
               instructionsId={instructionsId}
               renderItem={renderItem}
@@ -167,6 +192,7 @@ interface WindowedRowsProps {
   order: string[];
   byId: Map<string, ReorderableItem>;
   rowHeight: number;
+  revealRef: React.RefObject<((key: string) => void) | null>;
   labels: ReorderableListLabels;
   instructionsId: string;
   renderItem: MosaicReorderableListProps["renderItem"];
@@ -182,6 +208,7 @@ function WindowedRows({
   order,
   byId,
   rowHeight,
+  revealRef,
   labels,
   instructionsId,
   renderItem,
@@ -209,6 +236,13 @@ function WindowedRows({
     const disconnect = virtualizer.connect(scroller);
     return disconnect;
   }, [virtualizer]);
+
+  React.useEffect(() => {
+    revealRef.current = (key) => virtualizer.scrollToIndex(orderRef.current.indexOf(key));
+    return () => {
+      revealRef.current = null;
+    };
+  }, [virtualizer, revealRef]);
 
   // The row count can change under a mounted list (items added / removed).
   const count = order.length;
