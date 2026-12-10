@@ -1,9 +1,11 @@
 /**
  * reorderableList — the @ui-sdk/core primitive behind MosaicReorderableList.
  *
- * Composes three SDK behaviours and nothing else: `createChange` (controlled order),
- * `createReorder` (pointer drag + keyboard reorder, draft until drop) and
- * `createRovingFocus` (one Tab stop, arrow focus until an item is picked up).
+ * Composes SDK behaviours and nothing else: `createChange` (controlled order),
+ * `createReorder` (pointer drag + keyboard reorder, draft until drop),
+ * `createRovingFocus` (one Tab stop, arrow focus until an item is picked up) and,
+ * when the host passes `typeaheadLabel`, `createTypeahead` (a typed character moves
+ * focus to the next item whose label starts with the typed text).
  * The primitive owns no words: the screen-reader message and the item names come
  * from the host through options.
  */
@@ -13,7 +15,9 @@ import {
   createChange,
   createReorder,
   createRovingFocus,
+  createTypeahead,
   definePrimitive,
+  isTypeaheadKey,
 } from "@ui-sdk/core";
 
 export interface ReorderableListOptions {
@@ -25,6 +29,13 @@ export interface ReorderableListOptions {
   label?: (key: string) => string | undefined;
   /** The announcement for each step (grab, move, drop, cancel). */
   message?: (message: ReorderMessage) => string;
+  /**
+   * The text typeahead matches for an item id. Without it, typed characters do
+   * nothing. It covers the whole order, mounted or not.
+   */
+  typeaheadLabel?: (key: string) => string | undefined;
+  /** Brings an item that may not be mounted (a windowed list) into view before it takes focus. */
+  reveal?: (key: string) => void;
 }
 
 export interface ReorderableListState {
@@ -40,6 +51,8 @@ export const reorderableList = definePrimitive({
     onValueChange: "callback",
     label: "callback",
     message: "callback",
+    typeaheadLabel: "callback",
+    reveal: "callback",
   },
   controlled: ["value"],
   live: ["moving"],
@@ -67,7 +80,31 @@ export const reorderableList = definePrimitive({
         return custom ? custom(message) : message.label;
       },
     });
-    return { roving, reorder };
+    const search = createTypeahead();
+    /**
+     * Moves focus to the next item whose label starts with the typed text, over the
+     * whole order (labels come from the host, so unmounted rows are searched too).
+     * True when the key was the typeahead's. Runs only after `reorder.keydown`, which
+     * swallows every key while an item is picked up, and owns Space and Enter.
+     */
+    const typeahead = (event: KeyboardEvent, key: string): boolean => {
+      const labelOf = context.options().typeaheadLabel;
+      if (!labelOf || !isTypeaheadKey(event)) return false;
+      const order = reorder.order(context.store.get());
+      const index = search(
+        event.key,
+        order.map((id) => labelOf(id) ?? ""),
+        order.indexOf(key),
+      );
+      const match = order[index];
+      if (match !== undefined) {
+        event.preventDefault();
+        context.options().reveal?.(match);
+        roving.focus(match);
+      }
+      return true;
+    };
+    return { roving, reorder, typeahead };
   },
   slots: (slot) => ({
     root: slot<Record<never, never>, { order: string[] }>({
@@ -86,6 +123,7 @@ export const reorderableList = definePrimitive({
       on: {
         keydown: (event, { el, api, key }) => {
           if (api.reorder.keydown(event, key)) return;
+          if (api.typeahead(event, key)) return;
           if (el) api.roving.keydown(event, el);
         },
         pointerdown: (event, { api, key }) => api.reorder.pointerdown(event, key),

@@ -9,6 +9,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — `MosaicReorderableList` keyboard typeahead, opt-in through `getTypeaheadLabel` (unreleased)
+
+`MosaicReorderableList` takes a new optional prop, `getTypeaheadLabel?: (item: ReorderableItem) => string`. When it is set, typing printable characters on a focused row moves focus to the next row whose label starts with the typed text, ignoring case, and the search wraps past the end. Pressing the same letter again steps through the rows that start with it. The behaviour is the SDK's `createTypeahead`, wired in `reorderable-list.primitive.ts` the same way `MosaicQuickActionsMenu` wires it. Space and Enter still pick up and drop, and the arrows still move. While an item is picked up, typed characters neither move focus nor reorder. The search covers the whole list: with `virtualize`, a row outside the window is scrolled in with the virtualizer's `scrollToIndex`, then focused. Without the prop, the list behaves exactly as before.
+
+FR — `MosaicReorderableList` reçoit une nouvelle prop optionnelle, `getTypeaheadLabel?: (item: ReorderableItem) => string`. Quand elle est fournie, taper des caractères sur une ligne focalisée déplace le focus vers la ligne suivante dont le libellé commence par le texte tapé, sans tenir compte de la casse, et la recherche reprend au début après la fin. Répéter la même lettre parcourt les lignes qui commencent par elle. Le comportement est le `createTypeahead` du SDK, câblé dans `reorderable-list.primitive.ts` comme dans `MosaicQuickActionsMenu`. Espace et Entrée saisissent et déposent toujours, les flèches déplacent toujours. Pendant qu'un élément est saisi, les caractères tapés ne déplacent ni le focus ni l'élément. La recherche couvre toute la liste : avec `virtualize`, une ligne hors de la fenêtre y est amenée par le `scrollToIndex` du virtualiseur, puis reçoit le focus. Sans la prop, la liste se comporte exactement comme avant.
+
 ### Added — UI SDK wave 2: keyboard menu navigation, `MosaicVirtualList`, `MosaicPopover` on the UI SDK popup (unreleased)
 
 Three more behaviours come from `@ui-sdk/core` `0.1.0-beta.24`, each behind one mosaic file, and every existing prop API is unchanged.
