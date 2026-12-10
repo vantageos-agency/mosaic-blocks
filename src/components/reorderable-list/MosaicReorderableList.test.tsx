@@ -376,3 +376,40 @@ describe("MosaicReorderableList — keyboard typeahead (getTypeaheadLabel)", () 
     });
   });
 });
+
+describe("MosaicReorderableList — grabbed row under virtualize (no layout needed)", () => {
+  const VIEWPORT = 400;
+  const ROW = 40;
+  const MANY: ReorderableItem[] = Array.from({ length: 1000 }, (_, i) => ({
+    id: `r${i}`,
+    label: `Ligne ${i}`,
+  }));
+  const WINDOWED = { threshold: 100, rowHeight: ROW, viewportHeight: VIEWPORT };
+
+  function row(id: string): HTMLElement | null {
+    return document.querySelector(`[role="option"][data-id="${id}"]`);
+  }
+
+  for (const [name, keys, expected] of [
+    ["End", ["End"], (order: string[]) => order.indexOf("r0") === 999],
+    ["30 ArrowDown", Array(30).fill("ArrowDown"), (order: string[]) => order.indexOf("r0") === 30],
+  ] as const) {
+    it(`${name}: the grabbed row stays mounted and focused, and the drop fires onReorder`, () => {
+      const { onReorder } = monter({ items: MANY, virtualize: WINDOWED });
+      const grabbed = row("r0") as HTMLElement;
+      grabbed.focus();
+      fireEvent.keyDown(grabbed, { key: " " });
+      for (const key of keys) {
+        fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+      }
+      expect(row("r0")).not.toBeNull();
+      expect(document.activeElement).toBe(row("r0"));
+      expect(screen.getAllByRole("option").length).toBeLessThan(100);
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: " " });
+      expect(onReorder).toHaveBeenCalledTimes(1);
+      const order = onReorder.mock.calls[0]?.[0] as string[];
+      expect(order).toHaveLength(1000);
+      expect(expected(order)).toBe(true);
+    });
+  }
+});
