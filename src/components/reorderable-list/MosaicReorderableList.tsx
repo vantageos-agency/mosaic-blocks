@@ -17,7 +17,9 @@
  * Virtualization: set `virtualize` and, when `items.length` exceeds
  * `virtualize.threshold`, only the rows in view (plus the SDK's overscan) are in
  * the DOM. A pointer drag then reorders among the rendered rows; a keyboard move
- * (Home / End / arrows) reaches the whole list. `threshold`, `rowHeight` and
+ * (Home / End / arrows) reaches the whole list: the picked-up row and the focused
+ * row stay mounted wherever they are (the virtualizer's `keep`), and the
+ * picked-up row is scrolled into view after each move. `threshold`, `rowHeight` and
  * `viewportHeight` are props — this module holds no number of its own.
  *
  * Typeahead (opt-in): pass `getTypeaheadLabel` and typing printable characters
@@ -135,6 +137,8 @@ export function MosaicReorderableList({
           const rows = windowed ? (
             <WindowedRows
               order={order}
+              moving={state.moving}
+              focused={state.focused}
               byId={byId}
               rowHeight={virtualize.rowHeight}
               revealRef={revealRef}
@@ -190,6 +194,10 @@ function rowProps(
 
 interface WindowedRowsProps {
   order: string[];
+  /** The picked-up row: kept mounted and scrolled into view as it moves. */
+  moving: string | null;
+  /** The row holding the Tab stop: kept mounted so scrolling it away keeps focus. */
+  focused: string | null;
   byId: Map<string, ReorderableItem>;
   rowHeight: number;
   revealRef: React.RefObject<((key: string) => void) | null>;
@@ -206,6 +214,8 @@ interface WindowedRowsProps {
  */
 function WindowedRows({
   order,
+  moving,
+  focused,
   byId,
   rowHeight,
   revealRef,
@@ -218,6 +228,8 @@ function WindowedRows({
   orderRef.current = order;
   const rowHeightRef = React.useRef(rowHeight);
   rowHeightRef.current = rowHeight;
+  const pinnedRef = React.useRef<(string | null)[]>([]);
+  pinnedRef.current = [moving, focused];
 
   const virtualizer = React.useMemo(
     () =>
@@ -225,6 +237,8 @@ function WindowedRows({
         count: () => orderRef.current.length,
         estimate: () => rowHeightRef.current,
         key: (index) => orderRef.current[index] ?? String(index),
+        keep: () =>
+          pinnedRef.current.flatMap((id) => (id === null ? [] : [orderRef.current.indexOf(id)])),
       }),
     [],
   );
@@ -250,6 +264,12 @@ function WindowedRows({
   React.useEffect(() => {
     virtualizer.refresh();
   }, [virtualizer, count]);
+
+  // The picked-up row follows its moves into view (End / Home / arrows past the window).
+  const movingIndex = moving === null ? -1 : order.indexOf(moving);
+  React.useEffect(() => {
+    if (movingIndex !== -1) virtualizer.scrollToIndex(movingIndex);
+  }, [virtualizer, movingIndex]);
 
   const visible = React.useSyncExternalStore(
     virtualizer.subscribe,

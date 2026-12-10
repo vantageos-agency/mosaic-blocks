@@ -107,9 +107,17 @@ export const reorderableList = definePrimitive({
     return { roving, reorder, typeahead };
   },
   slots: (slot) => ({
-    root: slot<Record<never, never>, { order: string[] }>({
+    root: slot<
+      Record<never, never>,
+      { order: string[]; moving: string | null; focused: string | null }
+    >({
       attrs: () => ({ role: "listbox" }),
-      state: (state, { api }) => ({ order: api.reorder.order(state) }),
+      // `moving` and `focused` let a windowed host keep those rows mounted.
+      state: (state, { api }) => ({
+        order: api.reorder.order(state),
+        moving: state.moving?.key ?? null,
+        focused: state.focused,
+      }),
     }),
     item: slot<{ value: string }>({
       props: { value: "string" },
