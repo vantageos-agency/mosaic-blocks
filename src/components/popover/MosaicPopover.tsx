@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * MosaicPopover — @base-ui/react Popover primitive, anchored to any host element
+ * MosaicPopover — UI SDK popup, anchored to any host element
  *
- * Built on @base-ui/react/popover. Fully host-controlled (`open` +
- * `onOpenChange`) and anchored via an explicit `anchor` ref rather than a
- * built-in `Popover.Trigger` button — the trigger does not have to be a
+ * Built on @ui-sdk/core's `createPopup` with `popoverPreset` (the primitive is in
+ * `popover.primitive.ts`). Fully host-controlled (`open` + `onOpenChange`) and
+ * anchored via an explicit `anchor` ref rather than a built-in trigger button — the trigger does not have to be a
  * `<button>`. This makes the component equally at home wrapping a menu
  * button and anchoring to a text input mid-typing (e.g. a mention-input
  * that opens a list of selectable entries while the caret stays inside the
@@ -19,8 +19,9 @@
  * input is not forced into a focus trap; pass `modal` to opt into stronger
  * guarantees for other use cases (e.g. a standalone popover menu).
  *
- * data-slot="popover" on the popup root, "popover-positioner" on the
- * positioning wrapper.
+ * data-slot="popover" on the popup, which the SDK places beside the anchor
+ * itself (data-side / data-align, flipping when there is no room): there is
+ * no separate positioner wrapper.
  *
  * SIN-01: the component carries zero visible strings. Every prop is either
  * structural (open/anchor/children) or an optional pass-through
@@ -28,9 +29,9 @@
  * to set.
  */
 
-import { Popover } from "@base-ui/react/popover";
-import type * as React from "react";
+import * as React from "react";
 import { popoverPopupVariants } from "./popover-variants.js";
+import { useAnchoredPopover } from "./popover.primitive.js";
 
 // ── Utility ──────────────────────────────────────────────────────────────────
 
@@ -46,7 +47,7 @@ export interface MosaicPopoverProps {
   /**
    * The element the popup is positioned against. Any host element — a
    * button, a text input, a table cell — not limited to a
-   * `Popover.Trigger`-rendered button.
+   * trigger-rendered button.
    */
   anchor: React.RefObject<Element | null>;
   /** Host-owned content: list, form, or any other panel body. */
@@ -113,28 +114,54 @@ export function MosaicPopover({
   "aria-label": ariaLabel,
   className,
 }: MosaicPopoverProps) {
-  return (
-    <Popover.Root open={open} onOpenChange={(nextOpen) => onOpenChange(nextOpen)} modal={modal}>
-      <Popover.Portal>
-        <Popover.Positioner
-          data-slot="popover-positioner"
-          anchor={anchor}
-          side={side}
-          align={align}
-          sideOffset={4}
-        >
-          <Popover.Popup
-            data-slot="popover"
-            aria-label={ariaLabel}
-            initialFocus={initialFocus}
-            className={cn(popoverPopupVariants(), className)}
-          >
-            {children}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+  const onOpenChangeRef = React.useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const options = {
+    open,
+    onOpenChange: (nextOpen: boolean) => onOpenChangeRef.current(nextOpen),
+    modal,
+  };
+
+  // The anchor is read on every placement check, so a host element that mounts,
+  // moves or resizes after the popup opened is followed.
+  const placementAnchor = React.useMemo(
+    () => ({
+      getBoundingClientRect: () => {
+        const rect = anchor.current?.getBoundingClientRect();
+        return rect
+          ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+          : { x: 0, y: 0, width: 0, height: 0 };
+      },
+    }),
+    [anchor],
   );
+
+  return useAnchoredPopover(
+    options,
+    {
+      anchor: placementAnchor,
+      side,
+      align,
+      sideOffset: 4,
+      initialFocus: toInitialFocus(initialFocus),
+    },
+    {
+      "aria-label": ariaLabel,
+      className: cn(popoverPopupVariants(), className),
+      // The SDK names the part after the primitive; the public slot name stays "popover".
+      render: (props: Record<string, unknown>) => <div {...props} data-slot="popover" />,
+      children,
+    },
+  );
+}
+
+/** Maps the public `initialFocus` prop onto the SDK's content option. */
+function toInitialFocus(
+  initialFocus: MosaicPopoverProps["initialFocus"],
+): "auto" | "none" | (() => HTMLElement | null | undefined) {
+  if (initialFocus === true) return "auto";
+  if (initialFocus === false || initialFocus === undefined) return "none";
+  return () => initialFocus.current;
 }
 
 MosaicPopover.displayName = "MosaicPopover";

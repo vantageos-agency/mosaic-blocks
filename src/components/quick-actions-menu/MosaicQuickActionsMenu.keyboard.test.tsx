@@ -58,6 +58,14 @@ describe("MosaicQuickActionsMenu — roving focus (D1)", () => {
     expect(document.activeElement).toBe(item("New Session"));
   });
 
+  it("moves focus to the first item again when the menu reopens", async () => {
+    const trigger = await openMenu();
+    press("End");
+    press("Escape");
+    await userEvent.click(trigger);
+    expect(document.activeElement).toBe(item("New Session"));
+  });
+
   it("gives the menu exactly one Tab stop", async () => {
     await openMenu();
     const stops = screen.getAllByRole("menuitem").filter((el) => el.tabIndex === 0);
