@@ -77,10 +77,3 @@ if (!HTMLDialogElement.prototype.close) {
     this.removeAttribute("open");
   };
 }
-
-// 3. Element.getAnimations — absent from jsdom; @ui-sdk/core's presence
-//    (motion/presence.js) waits on a closing popup's animations before unmounting
-//    it (MosaicPopover). No animation runs in jsdom, so the list is empty.
-if (typeof Element.prototype.getAnimations !== "function") {
-  Element.prototype.getAnimations = () => [];
-}

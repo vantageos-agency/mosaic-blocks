@@ -13,7 +13,11 @@ import { render } from "@testing-library/react";
 import * as React from "react";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { stubGetAnimations } from "../../__tests__/helpers/stub-get-animations.js";
 import { MosaicPopover } from "./MosaicPopover.js";
+
+// MosaicPopover is a @ui-sdk/core popup: jsdom needs getAnimations for its exit.
+stubGetAnimations();
 
 const POPUP = { width: 200, height: 100 };
 const VIEWPORT = { width: 1024, height: 768 };

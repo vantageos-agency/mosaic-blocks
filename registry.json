@@ -1547,9 +1547,10 @@
       "name": "mosaic-popover",
       "type": "registry:ui",
       "title": "MosaicPopover",
-      "description": "MosaicPopover — @base-ui/react Popover primitive, anchored to any host element",
+      "description": "MosaicPopover — UI SDK popup, anchored to any host element",
       "dependencies": [
-        "@base-ui/react",
+        "@ui-sdk/core",
+        "@ui-sdk/react",
         "class-variance-authority"
       ],
       "files": [
@@ -1559,6 +1560,10 @@
         },
         {
           "path": "src/components/popover/popover-variants.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/popover/popover.primitive.ts",
           "type": "registry:ui"
         }
       ]
@@ -1635,10 +1640,17 @@
       "type": "registry:ui",
       "title": "MosaicQuickActionsMenu",
       "description": "Generic + button dropdown for quick actions. Items with icon + label + separator. Custom link renderer prop.",
-      "dependencies": [],
+      "dependencies": [
+        "@ui-sdk/core",
+        "@ui-sdk/react"
+      ],
       "files": [
         {
           "path": "src/components/quick-actions-menu/MosaicQuickActionsMenu.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/quick-actions-menu/menu-navigation.primitive.ts",
           "type": "registry:ui"
         }
       ]
@@ -2279,6 +2291,25 @@
         },
         {
           "path": "src/components/url-scraper/url-scraper-variants.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "mosaic-virtual-list",
+      "type": "registry:ui",
+      "title": "MosaicVirtualList",
+      "description": "MosaicVirtualList — a long list that keeps only the rows in view in the DOM.",
+      "dependencies": [
+        "@ui-sdk/core"
+      ],
+      "files": [
+        {
+          "path": "src/components/virtual-list/MosaicVirtualList.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/virtual-list/use-virtual-rows.ts",
           "type": "registry:ui"
         }
       ]
