@@ -237,3 +237,142 @@ describe("MosaicReorderableList — virtualization (D4)", () => {
     expect(screen.getAllByRole("option")).toHaveLength(300);
   });
 });
+
+describe("MosaicReorderableList — keyboard typeahead (getTypeaheadLabel)", () => {
+  const NAMED: ReorderableItem[] = [
+    { id: "a", label: "Alpha" },
+    { id: "b", label: "Bravo" },
+    { id: "c", label: "Beta" },
+    { id: "d", label: "Charlie" },
+    { id: "e", label: "Delta" },
+  ];
+  const typeaheadLabel = (item: ReorderableItem) => item.label;
+
+  function option(id: string): HTMLElement {
+    return document.querySelector(`[role="option"][data-id="${id}"]`) as HTMLElement;
+  }
+
+  function type(text: string) {
+    for (const key of text) {
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+    }
+  }
+
+  it("typing a prefix moves focus to the matching row (case-insensitive)", () => {
+    monter({ items: NAMED, getTypeaheadLabel: typeaheadLabel });
+    option("a").focus();
+    type("CH");
+    expect(document.activeElement).toBe(option("d"));
+  });
+
+  it("a prefix with no match keeps focus where it is", () => {
+    monter({ items: NAMED, getTypeaheadLabel: typeaheadLabel });
+    option("b").focus();
+    type("z");
+    expect(document.activeElement).toBe(option("b"));
+  });
+
+  it("searches past the end and wraps around to the top", () => {
+    monter({ items: NAMED, getTypeaheadLabel: typeaheadLabel });
+    option("d").focus();
+    type("a");
+    expect(document.activeElement).toBe(option("a"));
+  });
+
+  it("repeating the same letter cycles through the rows that start with it", () => {
+    monter({ items: NAMED, getTypeaheadLabel: typeaheadLabel });
+    option("a").focus();
+    type("b");
+    expect(document.activeElement).toBe(option("b"));
+    type("b");
+    expect(document.activeElement).toBe(option("c"));
+    type("b");
+    expect(document.activeElement).toBe(option("b"));
+  });
+
+  it("while an item is grabbed, letters neither move focus nor reorder; arrows and Space still work", () => {
+    const { onReorder } = monter({ items: NAMED, getTypeaheadLabel: typeaheadLabel });
+    const first = option("a");
+    first.focus();
+    fireEvent.keyDown(first, { key: " " });
+    type("d");
+    expect(document.activeElement).toBe(first);
+    expect(ids()).toEqual(["a", "b", "c", "d", "e"]);
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    fireEvent.keyDown(first, { key: " " });
+    expect(onReorder).toHaveBeenCalledTimes(1);
+    expect(onReorder).toHaveBeenCalledWith(["b", "a", "c", "d", "e"]);
+  });
+
+  it("Enter still grabs and drops with the prop set", () => {
+    const { onReorder } = monter({ items: NAMED, getTypeaheadLabel: typeaheadLabel });
+    const first = option("a");
+    first.focus();
+    fireEvent.keyDown(first, { key: "Enter" });
+    fireEvent.keyDown(first, { key: "End" });
+    fireEvent.keyDown(first, { key: "Enter" });
+    expect(onReorder).toHaveBeenCalledWith(["b", "c", "d", "e", "a"]);
+  });
+
+  it("without getTypeaheadLabel, letters do nothing", () => {
+    const { onReorder } = monter({ items: NAMED });
+    option("a").focus();
+    type("d");
+    expect(document.activeElement).toBe(option("a"));
+    expect(onReorder).not.toHaveBeenCalled();
+  });
+
+  describe("with virtualize", () => {
+    const VIEWPORT = 400;
+    const ROW = 40;
+    const TARGET = 450;
+    const MANY: ReorderableItem[] = Array.from({ length: 600 }, (_, i) => ({
+      id: `r${i}`,
+      label: i === TARGET ? "Zulu target" : `Ligne ${i}`,
+    }));
+
+    // jsdom lays nothing out and cannot scroll: give the scroller a real size and let
+    // scrollTo move scrollTop, so the virtualizer computes the window as a browser would.
+    beforeAll(() => {
+      for (const prop of ["clientHeight", "offsetHeight"] as const) {
+        Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, value: VIEWPORT });
+      }
+      HTMLElement.prototype.getBoundingClientRect = function rect() {
+        return {
+          x: 0,
+          y: 0,
+          left: 0,
+          top: 0,
+          right: 200,
+          bottom: VIEWPORT,
+          width: 200,
+          height: VIEWPORT,
+          toJSON() {},
+        };
+      };
+      Element.prototype.scrollTo = function scrollTo(this: Element, arg?: ScrollToOptions | number) {
+        const top = typeof arg === "object" ? (arg.top ?? 0) : 0;
+        Object.defineProperty(this, "scrollTop", { configurable: true, writable: true, value: top });
+        this.dispatchEvent(new Event("scroll"));
+      } as Element["scrollTo"];
+    });
+
+    it("reaches a row far below the window: scrolls it in, then focuses it", async () => {
+      monter({
+        items: MANY,
+        getTypeaheadLabel: typeaheadLabel,
+        virtualize: { threshold: 100, rowHeight: ROW, viewportHeight: VIEWPORT },
+      });
+      expect(option(`r${TARGET}`)).toBeNull(); // not mounted before the search
+      const first = option("r0");
+      first.focus();
+      act(() => {
+        fireEvent.keyDown(first, { key: "z" });
+      });
+      await waitFor(() => {
+        expect(document.activeElement).toBe(option(`r${TARGET}`));
+      });
+      expect(screen.getAllByRole("option").length).toBeLessThan(100);
+    });
+  });
+});
