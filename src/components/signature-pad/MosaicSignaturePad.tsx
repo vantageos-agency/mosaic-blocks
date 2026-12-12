@@ -11,7 +11,8 @@
  *
  * The stroke colour is the canvas's computed text colour (`color`), so it follows the
  * theme tokens — no colour literal. `width` / `height` are the canvas's intrinsic
- * resolution in pixels; the element itself scales to its container.
+ * resolution in pixels; the element itself scales to its container. Changing either
+ * after drawing clears the canvas, so the pad resets to empty and emits `onChange(null)`.
  *
  * Pattern: MosaicDocumentUpload.tsx (data-slot, inline cn, React 19 ref prop,
  * displayName, JSDoc). No "use client" — prepend-use-client.mjs adds it to dist.
@@ -29,7 +30,7 @@
  */
 
 import type * as React from "react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 function cn(...classes: (string | undefined | null | false)[]): string {
   return classes.filter(Boolean).join(" ");
@@ -88,6 +89,25 @@ export function MosaicSignaturePad({
   const messageId = useId();
 
   const invalid = showValidation && isEmpty;
+
+  // Changing the canvas width or height clears its bitmap, so a drawn pad becomes
+  // empty: reset the state and tell the host, instead of leaving it holding a stale PNG.
+  const sizeRef = useRef({ width, height });
+  const isEmptyRef = useRef(isEmpty);
+  isEmptyRef.current = isEmpty;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  useEffect(() => {
+    const previous = sizeRef.current;
+    if (previous.width === width && previous.height === height) return;
+    sizeRef.current = { width, height };
+    drawingRef.current = false;
+    lastPointRef.current = null;
+    if (!isEmptyRef.current) {
+      setIsEmpty(true);
+      onChangeRef.current(null);
+    }
+  }, [width, height]);
 
   function getPoint(canvas: HTMLCanvasElement, event: React.PointerEvent<HTMLCanvasElement>) {
     const rect = canvas.getBoundingClientRect();
@@ -167,6 +187,7 @@ export function MosaicSignaturePad({
       <canvas
         ref={canvasRef}
         data-slot="signature-pad-canvas"
+        role="img"
         width={width}
         height={height}
         aria-label={ariaLabel}
