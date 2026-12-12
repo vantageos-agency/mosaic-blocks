@@ -18,6 +18,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { render } from "@testing-library/react";
 import type * as React from "react";
 import { compile } from "tailwindcss";
@@ -25,7 +26,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { MosaicArtifactChartRecharts } from "./MosaicArtifactChart.js";
 import { MosaicArtifactChart } from "./MosaicArtifactChart.js";
 
-const ROOT = process.cwd();
+// Repo root from this file's own location (src/components/artifact-chart/),
+// never process.cwd(): the suite must read the same stylesheet from any cwd.
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const require_ = createRequire(path.join(ROOT, "package.json"));
 
 // ── Compile the shipped stylesheet ────────────────────────────────────────────
