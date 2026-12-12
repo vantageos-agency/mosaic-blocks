@@ -71,10 +71,12 @@ function formatDateTime(value: string, locale: string): string | null {
 /**
  * MosaicDateTimeField — native date-time input, MosaicInput styling, Intl-formatted readout.
  */
-export function MosaicDateTimeField(props: MosaicDateTimeFieldProps) {
+export function MosaicDateTimeField({ label, onChange, ...rest }: MosaicDateTimeFieldProps) {
   return (
     <DateFieldBase
-      {...props}
+      {...rest}
+      label={label}
+      onChange={onChange}
       inputType="datetime-local"
       slot="date-time-field"
       format={formatDateTime}

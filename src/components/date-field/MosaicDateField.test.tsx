@@ -71,9 +71,7 @@ describe("MosaicDateField", () => {
   });
 
   it("forwards min, max, required and disabled", () => {
-    render(
-      <MosaicDateField {...BASE_PROPS} min="2026-01-01" max="2026-12-31" required disabled />,
-    );
+    render(<MosaicDateField {...BASE_PROPS} min="2026-01-01" max="2026-12-31" required disabled />);
     const input = screen.getByLabelText("Date de remise") as HTMLInputElement;
     expect(input.min).toBe("2026-01-01");
     expect(input.max).toBe("2026-12-31");

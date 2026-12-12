@@ -89,8 +89,7 @@ async function downscaleImage(
   try {
     const bitmap = await createImageBitmap(file);
     const longest = Math.max(bitmap.width, bitmap.height);
-    const scale =
-      maxDimension !== undefined && longest > maxDimension ? maxDimension / longest : 1;
+    const scale = maxDimension !== undefined && longest > maxDimension ? maxDimension / longest : 1;
     const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
     const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
     const canvas = document.createElement("canvas");

@@ -781,6 +781,36 @@
       ]
     },
     {
+      "name": "mosaic-date-field",
+      "type": "registry:ui",
+      "title": "MosaicDateField",
+      "description": "MosaicDateField — labelled native date input with a locale-formatted readout",
+      "dependencies": [],
+      "files": [
+        {
+          "path": "src/components/date-field/MosaicDateField.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/date-field/date-field-base.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "mosaic-date-time-field",
+      "type": "registry:ui",
+      "title": "MosaicDateTimeField",
+      "description": "MosaicDateTimeField — labelled native date-time input with a locale-formatted readout",
+      "dependencies": [],
+      "files": [
+        {
+          "path": "src/components/date-time-field/MosaicDateTimeField.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "mosaic-delete-confirmation-dialog",
       "type": "registry:ui",
       "title": "MosaicDeleteConfirmationDialog",
@@ -1074,6 +1104,19 @@
       "files": [
         {
           "path": "src/components/hero-split/MosaicHeroSplit.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "mosaic-history-timeline",
+      "type": "registry:ui",
+      "title": "MosaicHistoryTimeline",
+      "description": "MosaicHistoryTimeline — vertical, read-only list of dated events",
+      "dependencies": [],
+      "files": [
+        {
+          "path": "src/components/history-timeline/MosaicHistoryTimeline.tsx",
           "type": "registry:ui"
         }
       ]
@@ -1919,6 +1962,19 @@
         },
         {
           "path": "src/components/session-list/session-list-variants.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "mosaic-signature-pad",
+      "type": "registry:ui",
+      "title": "MosaicSignaturePad",
+      "description": "MosaicSignaturePad — freehand signature capture on a canvas",
+      "dependencies": [],
+      "files": [
+        {
+          "path": "src/components/signature-pad/MosaicSignaturePad.tsx",
           "type": "registry:ui"
         }
       ]

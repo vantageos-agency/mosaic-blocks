@@ -74,11 +74,7 @@ export function MosaicHistoryTimeline({
   const formatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <div
-      ref={ref}
-      data-slot="history-timeline"
-      className={cn("flex flex-col gap-3", className)}
-    >
+    <div ref={ref} data-slot="history-timeline" className={cn("flex flex-col gap-3", className)}>
       <p id={headingId} data-slot="history-timeline-heading" className="text-sm font-semibold">
         {heading}
       </p>

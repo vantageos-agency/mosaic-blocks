@@ -224,7 +224,9 @@ describe("MosaicDocumentUpload", () => {
 
 describe("MosaicDocumentUpload capture", () => {
   it("sets the capture attribute on the file input when the capture prop is given", () => {
-    const { container, rerender } = render(<MosaicDocumentUpload {...BASE_PROPS} capture="environment" />);
+    const { container, rerender } = render(
+      <MosaicDocumentUpload {...BASE_PROPS} capture="environment" />,
+    );
     expect(container.querySelector("input[type='file']")?.getAttribute("capture")).toBe(
       "environment",
     );

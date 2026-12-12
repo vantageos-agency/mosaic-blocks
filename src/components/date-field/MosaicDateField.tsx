@@ -67,8 +67,17 @@ function formatDate(value: string, locale: string): string | null {
 /**
  * MosaicDateField — native date input, MosaicInput styling, Intl-formatted readout.
  */
-export function MosaicDateField(props: MosaicDateFieldProps) {
-  return <DateFieldBase {...props} inputType="date" slot="date-field" format={formatDate} />;
+export function MosaicDateField({ label, onChange, ...rest }: MosaicDateFieldProps) {
+  return (
+    <DateFieldBase
+      {...rest}
+      label={label}
+      onChange={onChange}
+      inputType="date"
+      slot="date-field"
+      format={formatDate}
+    />
+  );
 }
 
 MosaicDateField.displayName = "MosaicDateField";
