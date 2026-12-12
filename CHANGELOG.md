@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — the README phantom-name guard accepts type-only exports, like the catalog guard (unreleased)
+
+`src/__tests__/derived/readme-matches-exports.test.ts` checked every `Mosaic*` name cited in `README.md` against the VALUE exports only, so the adaptive-grid example's `type MosaicAgentData` (a real type export of `src/index.ts`) was reported as a phantom and the derived-docs suite stood at 1 failed / 10 on `main`. The README check now uses the same surface as the catalog check in the same file (value exports plus type exports); a name that is neither still fails, naming it. Test-only, no package change.
+
 ### Added — `MOSAIC_TEXT_PROPS`, the list of props that carry user-facing text (unreleased)
 
 Components take every user-facing word through a prop (`title`, `emptyMessage`, `aria-label`, `placeholder`, the `*Label` family ...) but no list of them was published, so each host's no-literal-strings guard typed its own and missed some. The root entry now exports `MOSAIC_TEXT_PROPS` (a sorted, readonly array of prop names) and its type `MosaicTextProp`. `src/__tests__/text-props.test.ts` derives the domain with the TypeScript compiler API from the props of every value exported by `src/index.ts` (props of type `string`, a string-literal union, `ReactNode`, or a function returning a string; item types and arrays of them followed) and fails, naming the prop and `file:line`, when a prop is neither in `MOSAIC_TEXT_PROPS` nor named in the test's `NON_TEXT` list with a reason, when a name is in both, or when an entry in either list is declared by no component. A type the checker cannot resolve throws instead of being skipped. No component changes.

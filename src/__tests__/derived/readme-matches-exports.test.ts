@@ -248,6 +248,10 @@ function assertGenericCountClaimsAreCurrent(
 describe("README ↔ exports guard — no phantom components, no stale counts", () => {
   const readme = readFile(README_PATH);
   const realExports = extractSurfaceExports(REPO_ROOT);
+  const realTypeExports = new Set(
+    BARREL_SOURCES.flatMap((src) => [...extractRealTypeExports(src)]),
+  );
+  const realExportsAndTypes = new Set([...realExports, ...realTypeExports]);
 
   it("sanity: extracted a plausible number of real exports from the component barrels", () => {
     // Guards the guard: if this regex ever breaks (e.g. index.ts restructured),
@@ -287,7 +291,10 @@ describe("README ↔ exports guard — no phantom components, no stale counts", 
 
   it("every Mosaic* component cited in README.md is a real export of src/index.ts", () => {
     const cited = extractCitedMosaicTokens(readme);
-    const phantoms = cited.filter((name) => !realExports.has(name));
+    // Same surface as the catalog guard below: a type-only export (e.g.
+    // `type MosaicAgentData`, cited by the adaptive-grid example) is real API.
+    // Only a name that is neither a value nor a type export is a phantom.
+    const phantoms = cited.filter((name) => !realExportsAndTypes.has(name));
 
     if (phantoms.length > 0) {
       const details = phantoms
