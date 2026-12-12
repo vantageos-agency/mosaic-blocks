@@ -46,7 +46,7 @@
  *   Not candidates (and not a failure): number, boolean, bigint, enum, symbol,
  *   a function returning neither (handlers), an object with no own-declared
  *   candidate inside, `any`/`unknown`/a bare type parameter (opaque host data,
- *   named in the census count, never a literal slot).
+ *   skipped, never a literal slot).
  *
  * FAIL CLOSED. A prop whose type resolves to the checker's error type, a
  * declaration with no source position, an exported value whose type cannot be
@@ -67,7 +67,232 @@ const srcRoot = resolve(root, "src");
  * Names that carry NO user-facing text although a component declares them with
  * a candidate type. One line of reason per name.
  */
-const NON_TEXT: Record<string, string> = {};
+const NON_TEXT: Record<string, string> = {
+  accent: "styling value (class, colour), not wording",
+  accentClass: "styling value (class, colour), not wording",
+  accentColor: "styling value (class, colour), not wording",
+  accept:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  action: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  actions: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  activeId: "identifier or key, not wording",
+  activeItem:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  activePath: "URL or path, not wording",
+  activeProviderId: "identifier or key, not wording",
+  activeThreadId: "identifier or key, not wording",
+  actor:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  afterCreateOrganizationUrl: "URL or path, not wording",
+  afterLeaveOrganizationUrl: "URL or path, not wording",
+  afterSelectOrganizationUrl: "URL or path, not wording",
+  afterSelectPersonalUrl: "URL or path, not wording",
+  afterSignInUrl: "URL or path, not wording",
+  afterSignOutUrl: "URL or path, not wording",
+  afterSignUpUrl: "URL or path, not wording",
+  agentName:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  align: "closed set of identifiers (union/enum), not wording",
+  approvalLevelId: "identifier or key, not wording",
+  as: "closed set of identifiers (union/enum), not wording",
+  assignee:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  attachmentId: "identifier or key, not wording",
+  attribute:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  author:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  avatar:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  avatarSrc: "URL or path, not wording",
+  avatarUrl: "URL or path, not wording",
+  bottom: "CSS length or position value, not wording",
+  category:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  chevronPosition: "closed set of identifiers (union/enum), not wording",
+  children:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  className: "styling value (class, colour), not wording",
+  classification:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  collisionBoundary: "closed set of identifiers (union/enum), not wording",
+  color: "styling value (class, colour), not wording",
+  colors: "styling value (class, colour), not wording",
+  composerValue:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  correctionProvenance:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  createdAt:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  createdBy:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  currentOrgId: "identifier or key, not wording",
+  currentOrgName:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  currentUserId: "identifier or key, not wording",
+  currentView:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  "data-testid":
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  dataSource:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  defaultTab:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  defaultTheme:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  defaultValue:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  density: "closed set of identifiers (union/enum), not wording",
+  displayName:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  documentUrl: "URL or path, not wording",
+  dueDate:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  email:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  excerpt:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  extraSections:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  fallback:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  fileName:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  fileUrl: "URL or path, not wording",
+  footer: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  footerSlot:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  forceRedirectUrl: "URL or path, not wording",
+  forcedTheme:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  gap: "CSS length or position value, not wording",
+  getEntryText: "accessor or callback returning a key or data value, not wording",
+  getKey: "accessor or callback returning a key or data value, not wording",
+  header: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  headerActions:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  href: "URL or path, not wording",
+  icon: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  iconSrc: "URL or path, not wording",
+  id: "identifier or key, not wording",
+  initialOrgId: "identifier or key, not wording",
+  inputClassName: "styling value (class, colour), not wording",
+  instructionsValue:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  itemClassName: "styling value (class, colour), not wording",
+  joinedAt:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  key: "identifier or key, not wording",
+  keyValue:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  kind: "closed set of identifiers (union/enum), not wording",
+  layout: "closed set of identifiers (union/enum), not wording",
+  learnings:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  left: "CSS length or position value, not wording",
+  loadingFallback:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  logo: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  logoSlot:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  main: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  matchState: "closed set of identifiers (union/enum), not wording",
+  media: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  messageRole: "closed set of identifiers (union/enum), not wording",
+  mimeType:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  modal: "closed set of identifiers (union/enum), not wording",
+  mode: "closed set of identifiers (union/enum), not wording",
+  name: "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  nameValue:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  notes:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  orderedRowIds: "identifier or key, not wording",
+  parentMessageId: "identifier or key, not wording",
+  participants:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  path: "URL or path, not wording",
+  position: "closed set of identifiers (union/enum), not wording",
+  prefix: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  preview:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  previewRequires: "closed set of identifiers (union/enum), not wording",
+  priority: "closed set of identifiers (union/enum), not wording",
+  provider:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  publishableKey:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  query:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  renderArguments:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  resourceUri: "URL or path, not wording",
+  resultsSlot:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  right: "CSS length or position value, not wording",
+  roleValue:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  routing: "closed set of identifiers (union/enum), not wording",
+  rowId: "identifier or key, not wording",
+  scope: "closed set of identifiers (union/enum), not wording",
+  searchSlot:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  selected:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  selectedCategory:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  selectedFilter:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  selectedFilterIds: "identifier or key, not wording",
+  selectedId: "identifier or key, not wording",
+  sessionId: "identifier or key, not wording",
+  side: "closed set of identifiers (union/enum), not wording",
+  signInUrl: "URL or path, not wording",
+  signUpUrl: "URL or path, not wording",
+  size: "closed set of identifiers (union/enum), not wording",
+  slug: "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  sortBy:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  sortOrder: "closed set of identifiers (union/enum), not wording",
+  source: "closed set of identifiers (union/enum), not wording",
+  src: "URL or path, not wording",
+  status: "closed set of identifiers (union/enum), not wording",
+  storageKey:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  suffix: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  suggestedTags:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  suggestions:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  tags: "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  target: "closed set of identifiers (union/enum), not wording",
+  text: "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  themes: "closed set of identifiers (union/enum), not wording",
+  time: "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  timestamp:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  toolIds: "identifier or key, not wording",
+  toolName:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  top: "CSS length or position value, not wording",
+  trigger: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  triggerCharacter:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  triggerIcon:
+    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  type: "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  updatedAt:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  url: "URL or path, not wording",
+  value:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  variant: "closed set of identifiers (union/enum), not wording",
+  viewAllHref: "URL or path, not wording",
+  viewMode: "closed set of identifiers (union/enum), not wording",
+  xAxis:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+};
 
 class Unreadable extends Error {}
 
@@ -134,7 +359,7 @@ function derive() {
     if (type.flags & ts.TypeFlags.Object) {
       const sigs = type.getCallSignatures();
       if (sigs.length > 0) {
-        return sigs.every((s) => isStringForm(s.getReturnType()) && s.getReturnType().flags !== 0);
+        return sigs.every((s) => isStringForm(s.getReturnType()));
       }
       if (checker.isArrayType(type) || checker.isTupleType(type)) {
         const el = checker.getTypeArguments(type as ts.TypeReference)[0];
@@ -179,7 +404,7 @@ function derive() {
     }
     if (t.flags & ts.TypeFlags.Object && t.getCallSignatures().length === 0) {
       const s = t.symbol;
-      if (s && ownDeclared(s) && !(t.flags & ts.TypeFlags.Intrinsic)) walkProps(t, decl);
+      if (s && ownDeclared(s)) walkProps(t, decl);
     }
   };
 

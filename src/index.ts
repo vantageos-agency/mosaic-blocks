@@ -8,6 +8,8 @@
 
 export { version } from "./version.js";
 export { Placeholder } from "./placeholder.js";
+export { MOSAIC_TEXT_PROPS } from "./text-props.js";
+export type { MosaicTextProp } from "./text-props.js";
 
 // ── T0-ARCH: atoms ───────────────────────────────────────────────────────────
 export { MosaicButton, buttonVariants } from "./components/button/Button.js";
