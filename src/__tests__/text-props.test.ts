@@ -289,6 +289,7 @@ const OPAQUE: Record<string, string> = {
     "T[] of host-typed entries (MosaicMentionInput.tsx:80), an element type the library does not know",
   items:
     "T[] of host-typed items (MosaicVirtualList.tsx:25, MosaicTemplateList.tsx:70, MosaicSessionList.tsx:49, MosaicMemoryGrid.tsx:39, MosaicMemoryList.tsx:39), an element type the library does not know",
+  row: "T, one host-typed row (MosaicDocumentCriteriaPanel.tsx:51), a type the library does not know; its fields are rendered through the column model",
   rows: "T[] of host-typed rows (MosaicDataTable.tsx:64, MosaicDocumentTable.tsx:47), an element type the library does not know",
   threads:
     "T[] of host-typed threads (MosaicChatSidebar.tsx:43), an element type the library does not know",
@@ -397,8 +398,17 @@ function derive(
     for (const prop of checker.getPropertiesOfType(propsType)) {
       const own = ownDeclared(prop);
       const d = prop.declarations?.[0];
-      const t = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(prop, d ?? decl));
+      const raw = checker.getTypeOfSymbolAtLocation(prop, d ?? decl);
+      const t = checker.getNonNullableType(raw);
       const at = own ? where(prop) : "inherited";
+      // `unknown` and a bare type parameter are read on the RAW type: getNonNullableType
+      // turns `unknown` into `{}` and `T` into `T & {}`, and neither carries the flag after.
+      const rawParts = raw.isUnion() ? raw.types : [raw];
+      if (
+        own &&
+        rawParts.some((p) => p.flags & (ts.TypeFlags.Unknown | ts.TypeFlags.TypeParameter))
+      )
+        opaque.add(prop.name);
       if (isCandidate(t, new Set(), at, prop.name)) {
         allStringyNames.add(prop.name);
         if (own) candidates.push({ name: prop.name, where: at, type: checker.typeToString(t) });

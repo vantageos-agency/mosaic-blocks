@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — `text-props.test.ts` counts own `unknown` and type-parameter props as opaque (unreleased)
+
+The opaque count read each prop's type after `getNonNullableType`, which turns `unknown` into `{}` and `T` into `T & {}`, so an own-declared `unknown` or bare type-parameter prop escaped it silently while `any` was counted. The flags are now read on the raw type. The fix surfaced one real escape, `row: T` on `MosaicDocumentCriteriaPanelProps` (MosaicDocumentCriteriaPanel.tsx:51), now declared in `OPAQUE` with its reason. Test-only, no package change.
+
 ### Fixed — `MosaicArtifactChart.theme.test.tsx` reads the shipped stylesheet from its own location (unreleased)
 
 The theme test resolved the repo root with `process.cwd()`, so run from any directory other than the repo root it failed with `ENOENT <cwd>/src/styles.css` and skipped its 13 tests. It now resolves the root from `import.meta.url`. Class sweep: no other test under `src/` or `scripts/__tests__/` reads a path from `process.cwd()` or from a cwd-relative literal. Test-only, no package change.
