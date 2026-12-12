@@ -10,8 +10,8 @@
  * data-slot attributes; no hardcoded strings.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MosaicDocumentUpload } from "./MosaicDocumentUpload.js";
 import type { MosaicDocumentUploadFile } from "./MosaicDocumentUpload.js";
 
@@ -219,5 +219,183 @@ describe("MosaicDocumentUpload", () => {
     );
     const input = container.querySelector("input[type='file']");
     expect(input?.getAttribute("accept")).toBe(".pdf,.doc,.docx,.txt,.md");
+  });
+});
+
+describe("MosaicDocumentUpload capture", () => {
+  it("sets the capture attribute on the file input when the capture prop is given", () => {
+    const { container, rerender } = render(<MosaicDocumentUpload {...BASE_PROPS} capture="environment" />);
+    expect(container.querySelector("input[type='file']")?.getAttribute("capture")).toBe(
+      "environment",
+    );
+    rerender(<MosaicDocumentUpload {...BASE_PROPS} capture="user" />);
+    expect(container.querySelector("input[type='file']")?.getAttribute("capture")).toBe("user");
+  });
+
+  it("omits the capture attribute by default", () => {
+    const { container } = render(<MosaicDocumentUpload {...BASE_PROPS} />);
+    expect(container.querySelector("input[type='file']")?.hasAttribute("capture")).toBe(false);
+  });
+});
+
+describe("MosaicDocumentUpload image downscaling", () => {
+  const drawImage = vi.fn();
+  const toBlob = vi.fn();
+  const close = vi.fn();
+  let canvasSizes: { width: number; height: number }[] = [];
+
+  function stubImagePipeline(bitmap: { width: number; height: number } | "reject") {
+    drawImage.mockClear();
+    toBlob.mockClear();
+    close.mockClear();
+    canvasSizes = [];
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => {
+        if (bitmap === "reject") throw new Error("decode failed");
+        return { ...bitmap, close };
+      }),
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      canvasSizes.push({ width: this.width, height: this.height });
+      return { drawImage } as never;
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(
+      (callback: BlobCallback, type?: string, quality?: number) => {
+        toBlob(type, quality);
+        callback(new Blob(["jpeg-bytes"], { type: "image/jpeg" }));
+      },
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function selectFiles(container: HTMLElement, files: File[]) {
+    const input = container.querySelector("input[type='file']");
+    if (!input) throw new Error("file input not found");
+    fireEvent.change(input, { target: { files } });
+  }
+
+  it("re-encodes an image to JPEG within the max dimension and at the given quality", async () => {
+    stubImagePipeline({ width: 4000, height: 2000 });
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <MosaicDocumentUpload
+        {...BASE_PROPS}
+        onFilesSelected={onFilesSelected}
+        imageMaxDimension={1000}
+        imageQuality={0.7}
+      />,
+    );
+    selectFiles(container, [makeFile("photo.png", "image/png")]);
+
+    await waitFor(() => expect(onFilesSelected).toHaveBeenCalledTimes(1));
+    expect(canvasSizes[0]).toEqual({ width: 1000, height: 500 });
+    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1000, 500);
+    expect(toBlob).toHaveBeenCalledWith("image/jpeg", 0.7);
+    expect(close).toHaveBeenCalled();
+    const [out] = onFilesSelected.mock.calls[0][0] as File[];
+    expect(out.type).toBe("image/jpeg");
+    expect(out.name).toBe("photo.jpg");
+  });
+
+  it("never upscales an image smaller than the max dimension", async () => {
+    stubImagePipeline({ width: 300, height: 200 });
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <MosaicDocumentUpload
+        {...BASE_PROPS}
+        onFilesSelected={onFilesSelected}
+        imageMaxDimension={1000}
+      />,
+    );
+    selectFiles(container, [makeFile("small.jpg", "image/jpeg")]);
+    await waitFor(() => expect(onFilesSelected).toHaveBeenCalledTimes(1));
+    expect(canvasSizes[0]).toEqual({ width: 300, height: 200 });
+  });
+
+  it("passes non-image files through untouched", async () => {
+    stubImagePipeline({ width: 10, height: 10 });
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <MosaicDocumentUpload
+        {...BASE_PROPS}
+        onFilesSelected={onFilesSelected}
+        imageMaxDimension={1000}
+      />,
+    );
+    const pdf = makeFile("contract.pdf");
+    selectFiles(container, [pdf]);
+    await waitFor(() => expect(onFilesSelected).toHaveBeenCalledTimes(1));
+    expect(onFilesSelected.mock.calls[0][0]).toEqual([pdf]);
+    expect(toBlob).not.toHaveBeenCalled();
+  });
+
+  it("keeps the original order when images and other files are mixed", async () => {
+    stubImagePipeline({ width: 100, height: 100 });
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <MosaicDocumentUpload
+        {...BASE_PROPS}
+        multiple
+        onFilesSelected={onFilesSelected}
+        imageMaxDimension={50}
+      />,
+    );
+    selectFiles(container, [makeFile("a.png", "image/png"), makeFile("b.pdf")]);
+    await waitFor(() => expect(onFilesSelected).toHaveBeenCalledTimes(1));
+    const names = (onFilesSelected.mock.calls[0][0] as File[]).map((f) => f.name);
+    expect(names).toEqual(["a.jpg", "b.pdf"]);
+  });
+
+  it("downscales dropped images too", async () => {
+    stubImagePipeline({ width: 2000, height: 1000 });
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <MosaicDocumentUpload
+        {...BASE_PROPS}
+        onFilesSelected={onFilesSelected}
+        imageMaxDimension={500}
+      />,
+    );
+    const zone = container.querySelector("[data-slot='document-upload-drop-zone']");
+    if (!zone) throw new Error("drop zone not found");
+    fireEvent.drop(zone, { dataTransfer: { files: [makeFile("d.webp", "image/webp")] } });
+    await waitFor(() => expect(onFilesSelected).toHaveBeenCalledTimes(1));
+    expect(canvasSizes[0]).toEqual({ width: 500, height: 250 });
+  });
+
+  it("hands the original file to the host when the image cannot be decoded", async () => {
+    stubImagePipeline("reject");
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <MosaicDocumentUpload
+        {...BASE_PROPS}
+        onFilesSelected={onFilesSelected}
+        imageMaxDimension={500}
+      />,
+    );
+    const broken = makeFile("broken.png", "image/png");
+    selectFiles(container, [broken]);
+    await waitFor(() => expect(onFilesSelected).toHaveBeenCalledTimes(1));
+    expect(onFilesSelected.mock.calls[0][0]).toEqual([broken]);
+  });
+
+  it("stays synchronous and untouched when no downscaling prop is given", () => {
+    stubImagePipeline({ width: 10, height: 10 });
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <MosaicDocumentUpload {...BASE_PROPS} onFilesSelected={onFilesSelected} />,
+    );
+    const image = makeFile("raw.png", "image/png");
+    selectFiles(container, [image]);
+    expect(onFilesSelected).toHaveBeenCalledTimes(1);
+    expect(onFilesSelected.mock.calls[0][0]).toEqual([image]);
+    expect(toBlob).not.toHaveBeenCalled();
   });
 });
