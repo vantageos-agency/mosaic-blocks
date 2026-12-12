@@ -1233,6 +1233,19 @@ export type {
 export { MosaicVirtualList } from "./components/virtual-list/MosaicVirtualList.js";
 export type { MosaicVirtualListProps } from "./components/virtual-list/MosaicVirtualList.js";
 
+// ── keys blocks: signature pad, date fields, history timeline
+export { MosaicSignaturePad } from "./components/signature-pad/MosaicSignaturePad.js";
+export type { MosaicSignaturePadProps } from "./components/signature-pad/MosaicSignaturePad.js";
+export { MosaicDateField } from "./components/date-field/MosaicDateField.js";
+export type { MosaicDateFieldProps } from "./components/date-field/MosaicDateField.js";
+export { MosaicDateTimeField } from "./components/date-time-field/MosaicDateTimeField.js";
+export type { MosaicDateTimeFieldProps } from "./components/date-time-field/MosaicDateTimeField.js";
+export { MosaicHistoryTimeline } from "./components/history-timeline/MosaicHistoryTimeline.js";
+export type {
+  MosaicHistoryTimelineEvent,
+  MosaicHistoryTimelineProps,
+} from "./components/history-timeline/MosaicHistoryTimeline.js";
+
 // ── registre: the registry-screen blocks (HeroUI + lucide) are exported from
 // src/registre.ts (`@vantageos/mosaic-blocks/registre`); GrilleRegistre and its
 // theme helpers (AG Grid) from src/grid.ts (`@vantageos/mosaic-blocks/grid`).

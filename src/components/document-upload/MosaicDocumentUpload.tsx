@@ -19,6 +19,11 @@
  * a11y: drop-zone is a labelled, keyboard-reachable button; file rows use
  * role="status" region semantics; remove buttons have a required per-file
  * accessible name.
+ * Camera capture: the optional `capture` prop sets the file input's `capture`
+ * attribute, which opens the device camera on mobile browsers. Optional client-side
+ * downscaling (`imageMaxDimension` / `imageQuality`) re-encodes image files to JPEG
+ * before `onFilesSelected`; a file that cannot be decoded is handed to the host
+ * unchanged. With neither prop set, selection stays synchronous and untouched.
  * Bilingual: every user-facing string (idle/drag/browse/accept-hint/status
  * labels/remove label/error message) is a required caller-supplied prop —
  * zero hardcoded copy, zero default.
@@ -60,6 +65,55 @@ import {
 
 function cn(...classes: (string | undefined | null | false)[]): string {
   return classes.filter(Boolean).join(" ");
+}
+
+// ── Image downscaling ─────────────────────────────────────────────────────────
+
+/** Replaces the extension of a file name with `.jpg`. */
+function toJpegName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return `${dot > 0 ? name.slice(0, dot) : name}.jpg`;
+}
+
+/**
+ * Re-encodes an image file to JPEG, scaled down so its longest side is at most
+ * `maxDimension` (never scaled up). Resolves to the original file when it is not an
+ * image or cannot be decoded or encoded, so the host always receives a file.
+ */
+async function downscaleImage(
+  file: File,
+  maxDimension: number | undefined,
+  quality: number | undefined,
+): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const longest = Math.max(bitmap.width, bitmap.height);
+    const scale =
+      maxDimension !== undefined && longest > maxDimension ? maxDimension / longest : 1;
+    const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
+    const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", quality),
+    );
+    if (!blob) return file;
+    return new File([blob], toJpegName(file.name), {
+      type: "image/jpeg",
+      lastModified: file.lastModified,
+    });
+  } catch {
+    return file;
+  }
 }
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -125,6 +179,18 @@ export interface MosaicDocumentUploadProps {
   sizeLabel: (sizeBytes: number) => string;
   /** Native `accept` attribute forwarded to the hidden file input. */
   accept?: string;
+  /**
+   * Sets the file input's `capture` attribute so mobile browsers open the camera:
+   * `"user"` (front) or `"environment"` (rear). Omitted by default.
+   */
+  capture?: "user" | "environment";
+  /**
+   * Longest side, in pixels, that image files are scaled down to before
+   * `onFilesSelected`. Setting this or `imageQuality` re-encodes images to JPEG.
+   */
+  imageMaxDimension?: number;
+  /** JPEG quality from 0 to 1 used when images are re-encoded. */
+  imageQuality?: number;
   /** Allow selecting/dropping more than one file at a time. @default false */
   multiple?: boolean;
   /** Additional Tailwind classes on the root element. */
@@ -156,6 +222,9 @@ export function MosaicDocumentUpload({
   statusLabels,
   sizeLabel,
   accept,
+  capture,
+  imageMaxDimension,
+  imageQuality,
   multiple = false,
   className,
   ref,
@@ -163,6 +232,18 @@ export function MosaicDocumentUpload({
   const [isDragActive, setIsDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
+
+  const downscale = imageMaxDimension !== undefined || imageQuality !== undefined;
+
+  function deliver(selected: File[]) {
+    if (!downscale || !selected.some((file) => file.type.startsWith("image/"))) {
+      onFilesSelected(selected);
+      return;
+    }
+    void Promise.all(
+      selected.map((file) => downscaleImage(file, imageMaxDimension, imageQuality)),
+    ).then(onFilesSelected);
+  }
 
   function handleDragOver(event: React.DragEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -177,12 +258,12 @@ export function MosaicDocumentUpload({
     event.preventDefault();
     setIsDragActive(false);
     const dropped = Array.from(event.dataTransfer.files);
-    if (dropped.length > 0) onFilesSelected(dropped);
+    if (dropped.length > 0) deliver(dropped);
   }
 
   function handleInputChange(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files ? Array.from(event.target.files) : [];
-    if (selected.length > 0) onFilesSelected(selected);
+    if (selected.length > 0) deliver(selected);
     // Reset so selecting the same file again still fires a change event.
     event.target.value = "";
   }
@@ -206,6 +287,7 @@ export function MosaicDocumentUpload({
           type="file"
           className="hidden"
           accept={accept}
+          capture={capture}
           multiple={multiple}
           onChange={handleInputChange}
         />
