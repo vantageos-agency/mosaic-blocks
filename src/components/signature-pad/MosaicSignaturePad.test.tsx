@@ -125,9 +125,9 @@ describe("MosaicSignaturePad", () => {
 
   it("disables the clear button while the pad is empty", () => {
     render(<MosaicSignaturePad {...BASE_PROPS} />);
-    expect(
-      (screen.getByRole("button", { name: "Effacer" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Effacer" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 
   it("shows the required message only when validation is requested and the pad is empty", () => {
@@ -152,7 +152,9 @@ describe("MosaicSignaturePad", () => {
   });
 
   it("takes the stroke colour from the computed text colour, not a literal", () => {
-    const { container } = render(<MosaicSignaturePad {...BASE_PROPS} className="text-foreground" />);
+    const { container } = render(
+      <MosaicSignaturePad {...BASE_PROPS} className="text-foreground" />,
+    );
     const canvas = getCanvas(container);
     vi.spyOn(window, "getComputedStyle").mockReturnValue({ color: "rgb(1, 2, 3)" } as never);
     drawStroke(canvas);

@@ -78,7 +78,9 @@ describe("MosaicHistoryTimeline", () => {
     expect(t1?.textContent).toBe(fmt("fr-FR", "2026-12-10T08:00:00.000Z"));
     expect(t1?.getAttribute("datetime")).toBe("2026-12-10T08:00:00.000Z");
     expect(t2?.textContent).toBe(fmt("fr-FR", Date.UTC(2026, 11, 11, 9, 30)));
-    expect(t2?.getAttribute("datetime")).toBe(new Date(Date.UTC(2026, 11, 11, 9, 30)).toISOString());
+    expect(t2?.getAttribute("datetime")).toBe(
+      new Date(Date.UTC(2026, 11, 11, 9, 30)).toISOString(),
+    );
   });
 
   it("formats with the locale the host supplies", () => {
