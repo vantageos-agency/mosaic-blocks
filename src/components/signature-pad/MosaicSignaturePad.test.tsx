@@ -167,4 +167,27 @@ describe("MosaicSignaturePad", () => {
     expect(canvas.width).toBe(500);
     expect(canvas.height).toBe(150);
   });
+
+  it("gives the canvas the img role so its accessible name is exposed", () => {
+    render(<MosaicSignaturePad {...BASE_PROPS} />);
+    expect(screen.getByRole("img", { name: "Zone de signature" }).tagName).toBe("CANVAS");
+  });
+
+  it("resets to empty and emits null when the size changes after drawing", () => {
+    const { container, rerender } = render(<MosaicSignaturePad {...BASE_PROPS} width={500} />);
+    drawStroke(getCanvas(container));
+    BASE_PROPS.onChange.mockClear();
+    rerender(<MosaicSignaturePad {...BASE_PROPS} width={400} />);
+    expect(BASE_PROPS.onChange).toHaveBeenCalledTimes(1);
+    expect(BASE_PROPS.onChange).toHaveBeenCalledWith(null);
+    expect(container.querySelector("[data-slot='signature-pad']")?.getAttribute("data-empty")).toBe(
+      "true",
+    );
+  });
+
+  it("emits nothing on a size change while the pad is empty", () => {
+    const { rerender } = render(<MosaicSignaturePad {...BASE_PROPS} height={150} />);
+    rerender(<MosaicSignaturePad {...BASE_PROPS} height={120} />);
+    expect(BASE_PROPS.onChange).not.toHaveBeenCalled();
+  });
 });
