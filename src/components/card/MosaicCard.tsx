@@ -74,12 +74,17 @@ MosaicCardHeader.displayName = "MosaicCardHeader";
 
 export interface MosaicCardTitleProps extends React.HTMLAttributes<HTMLHeadingElement> {
   className?: string;
+  /** Heading level (default "h3"), so the host sets the page's heading hierarchy. */
+  as?: "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
   ref?: React.Ref<HTMLHeadingElement>;
 }
 
-export function MosaicCardTitle({ className, ref, ...props }: MosaicCardTitleProps) {
+export function MosaicCardTitle({ className, as: Tag = "h3", ref, ...rest }: MosaicCardTitleProps) {
+  // `render` is not part of the typed contract. An untyped caller's object would otherwise reach
+  // the DOM as render="[object Object]" through the spread below, so it is dropped here.
+  const { render: _render, ...props } = rest as typeof rest & { render?: unknown };
   return (
-    <h3
+    <Tag
       ref={ref}
       data-slot="card-title"
       className={cn("text-lg font-semibold leading-none tracking-tight", className)}
