@@ -9,6 +9,17 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — `MosaicSignaturePad`, `MosaicDateField`, `MosaicDateTimeField`, `MosaicHistoryTimeline`, and camera capture + downscaling on `MosaicDocumentUpload` (unreleased)
+
+Four new blocks and one backward-compatible extension, every user-facing string a required host prop (no default wording).
+
+- **`MosaicSignaturePad`**: freehand canvas capture with pointer events (mouse, touch, pen). `onChange(dataUrl | null)` reports a PNG data URL when a stroke ends and `null` when cleared; `data-empty` exposes the same state. When the host sets `showValidation` and the pad is empty, the required `emptyMessage` is shown and the canvas is `aria-invalid`. Required: `onChange`, `ariaLabel`, `clearLabel`, `emptyMessage`. The stroke takes the canvas's computed text colour, so there is no colour literal.
+- **`MosaicDateField` / `MosaicDateTimeField`**: native `date` / `datetime-local` inputs with `MosaicInput` styling. Mosaic has no locale provider, so `locale` (BCP-47) is required; it sets `lang` and drives the formatted readout through `Intl.DateTimeFormat(locale)`. Values go in and out as `YYYY-MM-DD` and local `YYYY-MM-DDTHH:mm`. Props: `label`, `locale`, `value`, `onChange`, `min?`, `max?`, `required?`, `disabled?`, `errorMessage?`.
+- **`MosaicHistoryTimeline`**: a semantic `<ol>` of `{ id, actor, at, label, description? }` events in the order given, with `<time>` formatted by `Intl.DateTimeFormat(locale)`. Required: `events`, `locale`, `heading`, `ariaLabel`, `emptyMessage`.
+- **`MosaicDocumentUpload`**: optional `capture` (`"user" | "environment"`) sets the file input's `capture` attribute to open the camera on mobile; optional `imageMaxDimension` and `imageQuality` re-encode image files to JPEG, never upscaled, before `onFilesSelected`. A file that cannot be decoded reaches the host unchanged. With none of these props set, behaviour is identical to before.
+
+`src/__tests__/text-props.test.ts` gains five `NON_TEXT` entries (`at`, `capture`, `locale`, `min`, `max`); `MOSAIC_TEXT_PROPS` gains none, because every text prop of these blocks was already listed.
+
 ### Fixed — `text-props.test.ts` counts own `unknown` and type-parameter props as opaque (unreleased)
 
 The opaque count read each prop's type after `getNonNullableType`, which turns `unknown` into `{}` and `T` into `T & {}`, so an own-declared `unknown` or bare type-parameter prop escaped it silently while `any` was counted. The flags are now read on the raw type. The fix surfaced one real escape, `row: T` on `MosaicDocumentCriteriaPanelProps` (MosaicDocumentCriteriaPanel.tsx:51), now declared in `OPAQUE` with its reason. Test-only, no package change.

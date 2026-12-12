@@ -98,6 +98,8 @@ const NON_TEXT: Record<string, string> = {
   as: "closed set of identifiers (union/enum), not wording",
   assignee:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  at:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   attachmentId: "identifier or key, not wording",
   attribute:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
@@ -108,6 +110,7 @@ const NON_TEXT: Record<string, string> = {
   avatarSrc: "URL or path, not wording",
   avatarUrl: "URL or path, not wording",
   bottom: "CSS length or position value, not wording",
+  capture: "closed set of identifiers (union/enum), not wording",
   category:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   chevronPosition: "closed set of identifiers (union/enum), not wording",
@@ -186,12 +189,17 @@ const NON_TEXT: Record<string, string> = {
   learnings:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   left: "CSS length or position value, not wording",
+  locale: "identifier or key, not wording",
   main: "main pane content, e.g. a document preview (MosaicResizableSplitPane.tsx:106), host-composed region, not wording",
   matchState: "closed set of identifiers (union/enum), not wording",
+  max:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   media:
     "image, video or SVG slot (MosaicHeroSplit.tsx:31, MosaicFeatureCenteredMedia.tsx:27), not wording",
   messageRole: "closed set of identifiers (union/enum), not wording",
   mimeType:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  min:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   modal: "closed set of identifiers (union/enum), not wording",
   mode: "closed set of identifiers (union/enum), not wording",
