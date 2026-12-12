@@ -46,7 +46,8 @@
  *   Not candidates (and not a failure): number, boolean, bigint, enum, symbol,
  *   a function returning neither (handlers), an object with no own-declared
  *   candidate inside, `any`/`unknown`/a bare type parameter (opaque host data,
- *   skipped, never a literal slot).
+ *   skipped as never a literal slot, and each own-declared one is named with its
+ *   reason in OPAQUE below: an undeclared one fails, a stale entry fails).
  *
  * FAIL CLOSED. A prop whose type resolves to the checker's error type, a
  * declaration with no source position, an exported value whose type cannot be
@@ -73,8 +74,8 @@ const NON_TEXT: Record<string, string> = {
   accentColor: "styling value (class, colour), not wording",
   accept:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
-  action: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
-  actions: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  actions:
+    "control region (theme toggle, avatar, quick actions) in MosaicDashboardLayout.tsx:78 and MosaicDashboardHeader.tsx:71, host-composed buttons, not wording",
   activeId: "identifier or key, not wording",
   activeItem:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
@@ -111,7 +112,7 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   chevronPosition: "closed set of identifiers (union/enum), not wording",
   children:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+    "composition content of layouts, providers and dialogs (MosaicKanbanColumn.tsx:58, MosaicAlertDialog.tsx:137, MosaicTooltip.tsx:40, MosaicMultiTenantProvider.tsx:52 and the other declaring sites); a literal JSX text child belongs to the consumer's JSX-text rule, not to a prop-value rule",
   className: "styling value (class, colour), not wording",
   classification:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
@@ -153,26 +154,21 @@ const NON_TEXT: Record<string, string> = {
   excerpt:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   extraSections:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
-  fallback:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+    "custom form sections rendered below the profile form (MosaicProfilePanel.tsx:49), host-composed blocks, not wording",
+  fallback: "avatar fallback (MosaicAvatar.tsx:28): initials derived from a name, data not copy",
   fileName:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   fileUrl: "URL or path, not wording",
-  footer: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
-  footerSlot:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
   forceRedirectUrl: "URL or path, not wording",
   forcedTheme:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   gap: "CSS length or position value, not wording",
   getEntryText: "accessor or callback returning a key or data value, not wording",
   getKey: "accessor or callback returning a key or data value, not wording",
-  header: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
   headerActions:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+    "header control slot (MosaicKanbanColumn.tsx:56, MosaicAgentList.tsx:62, MosaicOrgPanel.tsx:876, PanneauRegistreShell.tsx:58), host-composed buttons or switchers, not wording",
   href: "URL or path, not wording",
-  icon: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  icon: "icon or emoji node (MosaicCallout.tsx:33, MosaicEmptyState.tsx:29, MosaicAppSidebar.tsx:82, MosaicSelectorModal.tsx:38 and the other declaring sites), a glyph not a word",
   iconSrc: "URL or path, not wording",
   id: "identifier or key, not wording",
   initialOrgId: "identifier or key, not wording",
@@ -190,14 +186,10 @@ const NON_TEXT: Record<string, string> = {
   learnings:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   left: "CSS length or position value, not wording",
-  loadingFallback:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
-  logo: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
-  logoSlot:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
-  main: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  main: "main pane content, e.g. a document preview (MosaicResizableSplitPane.tsx:106), host-composed region, not wording",
   matchState: "closed set of identifiers (union/enum), not wording",
-  media: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  media:
+    "image, video or SVG slot (MosaicHeroSplit.tsx:31, MosaicFeatureCenteredMedia.tsx:27), not wording",
   messageRole: "closed set of identifiers (union/enum), not wording",
   mimeType:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
@@ -214,7 +206,6 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   path: "URL or path, not wording",
   position: "closed set of identifiers (union/enum), not wording",
-  prefix: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
   preview:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   previewRequires: "closed set of identifiers (union/enum), not wording",
@@ -226,18 +217,16 @@ const NON_TEXT: Record<string, string> = {
   query:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   renderArguments:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+    "the tool-call arguments as the host renders them (MosaicApprovalPrompt.tsx:103), data representation, not copy",
   resourceUri: "URL or path, not wording",
-  resultsSlot:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  resultsSlot: "host-composed search results list (MosaicMessageSearch.tsx:82), data, not copy",
   right: "CSS length or position value, not wording",
   roleValue:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   routing: "closed set of identifiers (union/enum), not wording",
   rowId: "identifier or key, not wording",
   scope: "closed set of identifiers (union/enum), not wording",
-  searchSlot:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  searchSlot: "host-composed search control (MosaicMemoryDashboard.tsx:73), not wording",
   selected:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   selectedCategory:
@@ -260,7 +249,6 @@ const NON_TEXT: Record<string, string> = {
   status: "closed set of identifiers (union/enum), not wording",
   storageKey:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
-  suffix: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
   suggestedTags:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   suggestions:
@@ -276,11 +264,9 @@ const NON_TEXT: Record<string, string> = {
   toolName:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   top: "CSS length or position value, not wording",
-  trigger: "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
   triggerCharacter:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
-  triggerIcon:
-    "ReactNode slot for host-composed content (icon, logo, region), not a literal text prop",
+  triggerIcon: "icon node of the menu trigger (MosaicQuickActionsMenu.tsx:54), a glyph not a word",
   type: "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   updatedAt:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
@@ -298,7 +284,15 @@ const NON_TEXT: Record<string, string> = {
  * Own-declared props whose type is `any`, `unknown` or a bare type parameter: opaque host
  * data, never a literal text slot. Each is named with its reason so none is silent.
  */
-const OPAQUE: Record<string, string> = {};
+const OPAQUE: Record<string, string> = {
+  entries:
+    "T[] of host-typed entries (MosaicMentionInput.tsx:80), an element type the library does not know",
+  items:
+    "T[] of host-typed items (MosaicVirtualList.tsx:25, MosaicTemplateList.tsx:70, MosaicSessionList.tsx:49, MosaicMemoryGrid.tsx:39, MosaicMemoryList.tsx:39), an element type the library does not know",
+  rows: "T[] of host-typed rows (MosaicDataTable.tsx:64, MosaicDocumentTable.tsx:47), an element type the library does not know",
+  threads:
+    "T[] of host-typed threads (MosaicChatSidebar.tsx:43), an element type the library does not know",
+};
 
 class Unreadable extends Error {}
 
@@ -363,13 +357,15 @@ function derive(
 
   /** Text-candidate test of one declared prop type. */
   const isCandidate = (type: ts.Type, seen: Set<ts.Type>, at: string, name: string): boolean => {
+    // the checker's error type is an `any` with intrinsicName "error": it must be
+    // tested BEFORE the Any branch or an unresolved type would read as opaque
+    if ((type as { intrinsicName?: string }).intrinsicName === "error")
+      throw new Unreadable(`prop "${name}" at ${at} has an unresolvable type`);
     if (type.flags & ts.TypeFlags.Any) {
       // explicit `any`: opaque, counted not guessed
       if (at !== "inherited") opaque.add(name);
       return false;
     }
-    if ((type as { intrinsicName?: string }).intrinsicName === "error")
-      throw new Unreadable(`prop "${name}" at ${at} has an unresolvable type`);
     if (isNodeLike(type)) return true;
     if (type.isUnion()) return type.types.some((m) => isCandidate(m, seen, at, name));
     if (isStringForm(type)) return true;
