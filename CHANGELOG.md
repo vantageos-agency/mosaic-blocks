@@ -9,6 +9,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — keys blocks review corrections: signature pad role and size reset, date-only timeline `at`, JPEG re-encoding loss (unreleased)
+
+- **`MosaicSignaturePad`**: the canvas now has `role="img"` so its `ariaLabel` is exposed. Changing `width` or `height` after drawing clears the canvas, so the pad now resets to empty and emits `onChange(null)` instead of leaving the host holding a stale signature.
+- **`MosaicHistoryTimeline`**: the JSDoc of `at` says to pass epoch milliseconds or a full ISO date-time with an offset; a date-only string parses as UTC midnight and shows the previous day west of UTC.
+- **`MosaicDocumentUpload`**: the JSDoc of `imageMaxDimension` and `imageQuality` names that JPEG re-encoding loses PNG transparency and GIF animation.
+
 ### Added — `MosaicSignaturePad`, `MosaicDateField`, `MosaicDateTimeField`, `MosaicHistoryTimeline`, and camera capture + downscaling on `MosaicDocumentUpload` (unreleased)
 
 Four new blocks and one backward-compatible extension, every user-facing string a required host prop (no default wording).

@@ -33,7 +33,11 @@ export interface MosaicHistoryTimelineEvent {
   id: string;
   /** Who did it, displayed as-is. */
   actor: string;
-  /** When: an ISO 8601 string or epoch milliseconds. */
+  /**
+   * When: epoch milliseconds, or a full ISO 8601 date-time WITH an offset
+   * (`2026-12-12T09:30:00Z`). Do not pass a date-only string such as `2026-12-12`:
+   * it parses as UTC midnight and displays as the previous day west of UTC.
+   */
   at: string | number;
   /** What happened, host-localized. */
   label: string;

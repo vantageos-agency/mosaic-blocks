@@ -185,10 +185,15 @@ export interface MosaicDocumentUploadProps {
   capture?: "user" | "environment";
   /**
    * Longest side, in pixels, that image files are scaled down to before
-   * `onFilesSelected`. Setting this or `imageQuality` re-encodes images to JPEG.
+   * `onFilesSelected`. Setting this or `imageQuality` re-encodes images to JPEG,
+   * which loses PNG transparency (it becomes opaque) and GIF animation (only the
+   * first frame is kept).
    */
   imageMaxDimension?: number;
-  /** JPEG quality from 0 to 1 used when images are re-encoded. */
+  /**
+   * JPEG quality from 0 to 1 used when images are re-encoded. Setting it re-encodes
+   * every image to JPEG, which loses PNG transparency and GIF animation.
+   */
   imageQuality?: number;
   /** Allow selecting/dropping more than one file at a time. @default false */
   multiple?: boolean;
