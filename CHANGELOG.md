@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — `MosaicCardTitle` takes its heading level and no longer leaks unknown props to the DOM (unreleased)
+
+`MosaicCardTitle` always rendered an `<h3>`, so a host could not give a card title the right place in its page's heading hierarchy, and a caller passing `render` (not a prop of this component) got `render="[object Object]"` as an HTML attribute. New prop `as?: "h1" | "h2" | "h3" | "h4" | "h5" | "h6"` (default `"h3"`, so every current usage renders the same tag, `data-slot` and classes), following the `as` convention of `MosaicAnimatedList`. `as` is consumed, never forwarded to the DOM. `render` is a TypeScript error like any prop outside `React.HTMLAttributes<HTMLHeadingElement>`, and a `render` that an untyped caller still passes is dropped before the spread, so it never reaches the DOM. No export is added or removed.
+
 ### Added — UI SDK wave 2: keyboard menu navigation, `MosaicVirtualList`, `MosaicPopover` on the UI SDK popup (unreleased)
 
 Three more behaviours come from `@ui-sdk/core` `0.1.0-beta.24`, each behind one mosaic file, and every existing prop API is unchanged.
