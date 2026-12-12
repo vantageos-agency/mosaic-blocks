@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — `MosaicArtifactChart.theme.test.tsx` reads the shipped stylesheet from its own location (unreleased)
+
+The theme test resolved the repo root with `process.cwd()`, so run from any directory other than the repo root it failed with `ENOENT <cwd>/src/styles.css` and skipped its 13 tests. It now resolves the root from `import.meta.url`. Class sweep: no other test under `src/` or `scripts/__tests__/` reads a path from `process.cwd()` or from a cwd-relative literal. Test-only, no package change.
+
 ### Fixed — the README phantom-name guard accepts type-only exports, like the catalog guard (unreleased)
 
 `src/__tests__/derived/readme-matches-exports.test.ts` checked every `Mosaic*` name cited in `README.md` against the VALUE exports only, so the adaptive-grid example's `type MosaicAgentData` (a real type export of `src/index.ts`) was reported as a phantom and the derived-docs suite stood at 1 failed / 10 on `main`. The README check now uses the same surface as the catalog check in the same file (value exports plus type exports); a name that is neither still fails, naming it. Test-only, no package change.
