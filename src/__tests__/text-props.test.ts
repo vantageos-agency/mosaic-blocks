@@ -545,6 +545,32 @@ describe("MOSAIC_TEXT_PROPS is derived from the component prop types", () => {
     expect(() => derive(file, { [file]: source })).toThrow(/zzCaption.*__virtual__\/zz\.tsx:3/);
   });
 
+  it("counts own `unknown` and type-parameter props as opaque, as it counts `any`", () => {
+    const file = resolve(srcRoot, "__virtual__", "zz-opaque.tsx");
+    const source = [
+      'import type * as React from "react";',
+      "export interface ZzOpaqueProps<T> {",
+      "  zzAnyPayload: any;",
+      "  zzUnknownPayload: unknown;",
+      "  zzOptionalUnknown?: unknown;",
+      "  zzGenericValue: T;",
+      "  zzOptionalGeneric?: T;",
+      "}",
+      "export function ZzOpaque<T>(_props: ZzOpaqueProps<T>): React.ReactElement {",
+      "  return null as never;",
+      "}",
+    ].join("\n");
+    const got = derive(file, { [file]: source }).opaque;
+    for (const n of [
+      "zzAnyPayload",
+      "zzUnknownPayload",
+      "zzOptionalUnknown",
+      "zzGenericValue",
+      "zzOptionalGeneric",
+    ])
+      expect(got.has(n), `${n} must be counted opaque`).toBe(true);
+  });
+
   it("has no stale NON_TEXT entry", () => {
     const own = new Set(d.candidates.map((c) => c.name));
     expect(Object.keys(NON_TEXT).filter((n) => !own.has(n))).toEqual([]);
