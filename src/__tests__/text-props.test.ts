@@ -294,26 +294,45 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
 };
 
+/**
+ * Own-declared props whose type is `any`, `unknown` or a bare type parameter: opaque host
+ * data, never a literal text slot. Each is named with its reason so none is silent.
+ */
+const OPAQUE: Record<string, string> = {};
+
 class Unreadable extends Error {}
 
 type Candidate = { name: string; where: string; type: string };
 
-function load() {
+function load(entryFile: string, virtual: Record<string, string>) {
   const cfgPath = resolve(root, "tsconfig.json");
   const read = ts.readConfigFile(cfgPath, ts.sys.readFile);
   if (read.error) throw new Unreadable(`tsconfig.json unreadable: ${read.error.messageText}`);
   const cfg = ts.parseJsonConfigFileContent(read.config, ts.sys, dirname(cfgPath));
-  const entry = resolve(srcRoot, "index.ts");
-  const program = ts.createProgram([entry], cfg.options);
+  const entry = entryFile;
+  const host = ts.createCompilerHost(cfg.options);
+  const realGet = host.getSourceFile.bind(host);
+  const realExists = host.fileExists.bind(host);
+  const realRead = host.readFile.bind(host);
+  host.fileExists = (f) => f in virtual || realExists(f);
+  host.readFile = (f) => virtual[f] ?? realRead(f);
+  host.getSourceFile = (f, lang, onErr, shouldCreate) =>
+    f in virtual
+      ? ts.createSourceFile(f, virtual[f] as string, lang, true, ts.ScriptKind.TSX)
+      : realGet(f, lang, onErr, shouldCreate);
+  const program = ts.createProgram([entry], cfg.options, host);
   const sf = program.getSourceFile(entry);
   if (!sf) throw new Unreadable(`cannot load ${entry}`);
   return { program, checker: program.getTypeChecker(), sf };
 }
 
-function derive() {
-  const { checker, sf } = load();
+function derive(
+  entryFile: string = resolve(srcRoot, "index.ts"),
+  virtual: Record<string, string> = {},
+) {
+  const { checker, sf } = load(entryFile, virtual);
   const modSym = checker.getSymbolAtLocation(sf);
-  if (!modSym) throw new Unreadable("src/index.ts has no module symbol");
+  if (!modSym) throw new Unreadable(`${entryFile} has no module symbol`);
 
   const ownDeclared = (sym: ts.Symbol): boolean => {
     const decls = sym.declarations ?? [];
@@ -346,14 +365,16 @@ function derive() {
   const isCandidate = (type: ts.Type, seen: Set<ts.Type>, at: string, name: string): boolean => {
     if (type.flags & ts.TypeFlags.Any) {
       // explicit `any`: opaque, counted not guessed
-      opaque.add(`${name} @ ${at}`);
+      if (at !== "inherited") opaque.add(name);
       return false;
     }
+    if ((type as { intrinsicName?: string }).intrinsicName === "error")
+      throw new Unreadable(`prop "${name}" at ${at} has an unresolvable type`);
     if (isNodeLike(type)) return true;
     if (type.isUnion()) return type.types.some((m) => isCandidate(m, seen, at, name));
     if (isStringForm(type)) return true;
     if (type.flags & (ts.TypeFlags.Unknown | ts.TypeFlags.TypeParameter)) {
-      opaque.add(`${name} @ ${at}`);
+      if (at !== "inherited") opaque.add(name);
       return false;
     }
     if (type.flags & ts.TypeFlags.Object) {
@@ -366,9 +387,6 @@ function derive() {
         return el ? isCandidate(el, seen, at, name) : false;
       }
     }
-    // the checker's error type is an `any` with intrinsicName "error"
-    if ((type as { intrinsicName?: string }).intrinsicName === "error")
-      throw new Unreadable(`prop "${name}" at ${at} has an unresolvable type`);
     return false;
   };
   const opaque = new Set<string>();
@@ -493,6 +511,42 @@ describe("MOSAIC_TEXT_PROPS is derived from the component prop types", () => {
 
   it("has no stale TEXT entry: every name is declared by some component", () => {
     expect([...text].filter((n) => !d.allStringyNames.has(n))).toEqual([]);
+  });
+
+  it("lists the ReactNode slots that can carry wording (column heading, caption, unit, CTA)", () => {
+    for (const n of [
+      "header",
+      "footer",
+      "footerSlot",
+      "trigger",
+      "action",
+      "prefix",
+      "suffix",
+      "loadingFallback",
+      "logo",
+      "logoSlot",
+    ])
+      expect(text.has(n), `${n} is a ReactNode slot that can hold wording`).toBe(true);
+  });
+
+  it("counts opaque props against a declared list: none undeclared, none stale", () => {
+    const found = [...d.opaque].sort();
+    expect(found.filter((n) => !(n in OPAQUE))).toEqual([]);
+    expect(Object.keys(OPAQUE).filter((n) => !d.opaque.has(n))).toEqual([]);
+  });
+
+  it("throws, naming the prop and file:line, on a prop type the checker cannot resolve", () => {
+    const file = resolve(srcRoot, "__virtual__", "zz.tsx");
+    const source = [
+      'import type * as React from "react";',
+      "export interface ZzProps {",
+      "  zzCaption?: ZzNotAType;",
+      "}",
+      "export function Zz(_props: ZzProps): React.ReactElement {",
+      "  return null as never;",
+      "}",
+    ].join("\n");
+    expect(() => derive(file, { [file]: source })).toThrow(/zzCaption.*__virtual__\/zz\.tsx:3/);
   });
 
   it("has no stale NON_TEXT entry", () => {
