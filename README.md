@@ -193,7 +193,7 @@ For OKLCH design tokens, pair with `@vantageos/mosaic-tokens` — see [Section 1
 
 ## 6. Component Catalogue Summary
 
-194 exported `Mosaic*` components across 9 sections (325 total named exports including hooks, variant helpers, and unprefixed aliases such as `Tooltip`/`Accordion`). This count is enforced by `src/__tests__/readme-matches-exports.test.ts` — it fails CI if this README drifts from the package's component entries (`src/index.ts`, plus `src/grid.ts` for the AG Grid components and `src/registre.ts` for the registry-screen blocks) again. Full reference: [docs/components-catalog.md](docs/components-catalog.md).
+194 exported `Mosaic*` components across 9 sections (326 total named exports including hooks, variant helpers, and unprefixed aliases such as `Tooltip`/`Accordion`). This count is enforced by `src/__tests__/readme-matches-exports.test.ts` — it fails CI if this README drifts from the package's component entries (`src/index.ts`, plus `src/grid.ts` for the AG Grid components and `src/registre.ts` for the registry-screen blocks) again. Full reference: [docs/components-catalog.md](docs/components-catalog.md).
 
 > There is **no "Debate" section**. No `Mosaic*` debate component (room/timer/participant) is exported by this package — despite the "absorbed from anydebate" origin story below, the debate UI was never ported. If you need debate-room UI, it does not exist here yet.
 
@@ -358,6 +358,10 @@ mergeMosaicTranslations("fr", {
 ```
 
 Locale files (JSON): `@vantageos/mosaic-i18n/locales/en.json` and `@vantageos/mosaic-i18n/locales/fr.json`.
+
+### Which props carry text — `MOSAIC_TEXT_PROPS`
+
+Every user-facing word is a prop the host supplies. `MOSAIC_TEXT_PROPS` (root entry, with its type `MosaicTextProp`) is the sorted, readonly list of those prop names (`title`, `emptyMessage`, `aria-label`, `placeholder`, the `*Label` and `*AriaLabel` props, ...). A host's no-literal-strings guard reads it instead of typing its own list. It is derived from the components' prop types and a test (`src/__tests__/text-props.test.ts`) fails when a text prop is added without being listed, or an entry is declared by no component.
 
 ---
 

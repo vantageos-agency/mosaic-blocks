@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — `MOSAIC_TEXT_PROPS`, the list of props that carry user-facing text (unreleased)
+
+Components take every user-facing word through a prop (`title`, `emptyMessage`, `aria-label`, `placeholder`, the `*Label` family ...) but no list of them was published, so each host's no-literal-strings guard typed its own and missed some. The root entry now exports `MOSAIC_TEXT_PROPS` (a sorted, readonly array of prop names) and its type `MosaicTextProp`. `src/__tests__/text-props.test.ts` derives the domain with the TypeScript compiler API from the props of every value exported by `src/index.ts` (props of type `string`, a string-literal union, `ReactNode`, or a function returning a string; item types and arrays of them followed) and fails, naming the prop and `file:line`, when a prop is neither in `MOSAIC_TEXT_PROPS` nor named in the test's `NON_TEXT` list with a reason, when a name is in both, or when an entry in either list is declared by no component. A type the checker cannot resolve throws instead of being skipped. No component changes.
+
 ### Fixed — `MosaicCardTitle` takes its heading level and no longer leaks unknown props to the DOM (unreleased)
 
 `MosaicCardTitle` always rendered an `<h3>`, so a host could not give a card title the right place in its page's heading hierarchy, and a caller passing `render` (not a prop of this component) got `render="[object Object]"` as an HTML attribute. New prop `as?: "h1" | "h2" | "h3" | "h4" | "h5" | "h6"` (default `"h3"`, so every current usage renders the same tag, `data-slot` and classes), following the `as` convention of `MosaicAnimatedList`. `as` is consumed, never forwarded to the DOM. `render` is a TypeScript error like any prop outside `React.HTMLAttributes<HTMLHeadingElement>`, and a `render` that an untyped caller still passes is dropped before the spread, so it never reaches the DOM. No export is added or removed.
