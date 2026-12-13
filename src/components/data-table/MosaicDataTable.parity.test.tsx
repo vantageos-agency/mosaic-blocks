@@ -35,7 +35,9 @@ describe("MosaicDataTable stackedBelow", () => {
     );
     const firstRow = container.querySelector<HTMLElement>('[data-slot="data-table-row"]');
     expect(firstRow).not.toBeNull();
-    const labels = (firstRow as HTMLElement).querySelectorAll('[data-slot="data-table-cell-label"]');
+    const labels = (firstRow as HTMLElement).querySelectorAll(
+      '[data-slot="data-table-cell-label"]',
+    );
     expect(Array.from(labels, (l) => l.textContent)).toEqual(["Name", "Count"]);
     expect(within(firstRow as HTMLElement).getByText("Alpha")).toBeTruthy();
   });
