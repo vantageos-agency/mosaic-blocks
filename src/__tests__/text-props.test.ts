@@ -139,6 +139,7 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   dataSource:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  decision: "closed set of identifiers (union/enum), not wording",
   defaultTab:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   defaultTheme:
@@ -173,6 +174,7 @@ const NON_TEXT: Record<string, string> = {
   icon: "icon or emoji node (MosaicCallout.tsx:33, MosaicEmptyState.tsx:29, MosaicAppSidebar.tsx:82, MosaicSelectorModal.tsx:38 and the other declaring sites), a glyph not a word",
   iconSrc: "URL or path, not wording",
   id: "identifier or key, not wording",
+  image: "URL or path, not wording",
   initialOrgId: "identifier or key, not wording",
   inputClassName: "styling value (class, colour), not wording",
   instructionsValue:
@@ -206,6 +208,7 @@ const NON_TEXT: Record<string, string> = {
   notes:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   orderedRowIds: "identifier or key, not wording",
+  orientation: "closed set of identifiers (union/enum), not wording",
   parentMessageId: "identifier or key, not wording",
   participants:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
@@ -230,6 +233,8 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   routing: "closed set of identifiers (union/enum), not wording",
   rowId: "identifier or key, not wording",
+  savedKeyLastFour:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   scope: "closed set of identifiers (union/enum), not wording",
   searchSlot: "host-composed search control (MosaicMemoryDashboard.tsx:73), not wording",
   selected:

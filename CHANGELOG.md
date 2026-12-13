@@ -12,7 +12,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added — `MosaicDocumentUpload` two-button trigger: take a photo / choose a file (unreleased)
 
 - **`MosaicDocumentUpload`**: optional `mode="buttons"` replaces the drop zone with a camera-capture button (`<input accept="image/*" capture>`, rear camera unless `capture="user"`) and a choose-a-file button (honours `accept` and `multiple`), plus an empty-state line while `files` is empty. In that mode `captureButtonLabel`, `chooseButtonLabel` and `emptyLabel` are required and the drop-zone labels are not. Without `mode`, behaviour and required props are unchanged. New exported types: `MosaicDocumentUploadBaseProps`, `MosaicDocumentUploadDropZoneProps`, `MosaicDocumentUploadButtonsProps`.
-- **`MOSAIC_TEXT_PROPS`** lists `captureButtonLabel`, `chooseButtonLabel` and `emptyLabel`.
+- **`MOSAIC_TEXT_PROPS`** lists `captureButtonLabel`, `chooseButtonLabel` and `emptyLabel`, and 20 text props its deriver had missed because they are declared on one member of a union props type: `approveButtonLabel`, `badgeLabel`, `decisionMessage`, `denyButtonLabel`, `exitAriaLabel`, `exitLabel`, `imageAlt`, `loadingMessage`, `openLinkAriaLabel`, `progressAriaLabel`, `removeButtonLabel`, `resetButtonLabel`, `restoreAriaLabel`, `restoreLabel`, `savedKeyHintLabel`, `scrapingLabel`, `stopButtonAriaLabel`, `switchAriaLabel`, `tagline`, `validatingLabel`. A host guard reading the list now sees them.
 
 ### Fixed — popups inside an open `MosaicAdaptiveModal` are reachable: they mount inside its `<dialog>`, not under `document.body` (unreleased)
 
