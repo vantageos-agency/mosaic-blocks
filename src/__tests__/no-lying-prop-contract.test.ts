@@ -1012,12 +1012,24 @@ function analyzeFile(relPath: string, rawContent: string): FileReport {
     // failure mode lives on ITEM types too: MosaicDocumentUploadFile.status is
     // a discriminant, and a required item field never read for a given status
     // is the same lie.
+    //
+    // The fields are read from EVERY span the props type resolves to: the flat
+    // spans AND the members of a union. Reading the flat spans alone dropped
+    // the item types of a union-of-interfaces props type in silence —
+    // MosaicDocumentUpload's `files` sits on the base of its `mode` union, and
+    // the `MosaicDocumentUploadFile.status` mutation probe stopped biting.
     const candidateTypes = [component.propsType];
-    for (const span of resolveTypeSpans(content, component.propsType)) {
-      if (span.kind !== "flat") continue;
-      for (const field of scanFields(span.text)) {
+    const propsSpanTexts = resolveTypeSpans(content, component.propsType).flatMap((span) =>
+      span.kind === "flat" ? [span.text] : span.members.map((m) => m.text),
+    );
+    for (const text of propsSpanTexts) {
+      for (const field of scanFields(text)) {
         const referenced = field.type.replace(/\[\]$/, "").trim();
-        if (/^\w+$/.test(referenced) && referenced !== component.propsType) {
+        if (
+          /^\w+$/.test(referenced) &&
+          referenced !== component.propsType &&
+          !candidateTypes.includes(referenced)
+        ) {
           candidateTypes.push(referenced);
         }
       }

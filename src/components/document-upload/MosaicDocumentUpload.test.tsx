@@ -402,9 +402,9 @@ describe("MosaicDocumentUpload image downscaling", () => {
   });
 });
 
-describe("MosaicDocumentUpload trigger='buttons'", () => {
+describe("MosaicDocumentUpload mode='buttons'", () => {
   const BUTTONS_PROPS = {
-    trigger: "buttons" as const,
+    mode: "buttons" as const,
     files: [] as MosaicDocumentUploadFile[],
     onFilesSelected: vi.fn(),
     onRemoveFile: vi.fn(),
@@ -500,7 +500,7 @@ describe("MosaicDocumentUpload trigger='buttons'", () => {
     expect(onRemoveFile).toHaveBeenCalledWith("f1");
   });
 
-  it("keeps the drop-zone behaviour when trigger is omitted", () => {
+  it("keeps the drop-zone behaviour when mode is omitted", () => {
     const { container } = render(<MosaicDocumentUpload {...BASE_PROPS} />);
     expect(container.querySelector("[data-slot='document-upload-drop-zone']")).toBeTruthy();
     expect(container.querySelector("[data-slot='document-upload-capture-input']")).toBeNull();

@@ -449,7 +449,13 @@ function derive(
     for (const s of sigs) {
       const p = s.getParameters()[0];
       if (!p) continue;
-      walkProps(checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(p, decl)), decl);
+      // A union props type (`DropZoneProps | ButtonsProps`) is walked member by
+      // member, as `descend` already does for a nested union: the checker's
+      // properties of a union are only the COMMON ones, so a prop declared on
+      // one member alone was neither classified nor counted as declared.
+      const propsType = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(p, decl));
+      for (const member of propsType.isUnion() ? propsType.types : [propsType])
+        walkProps(member, decl);
     }
     if (depth === 0) {
       for (const member of checker.getPropertiesOfType(type)) {
