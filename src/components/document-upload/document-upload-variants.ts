@@ -78,7 +78,7 @@ export const documentUploadProgressFillVariants = cva(
   },
 );
 
-/** Trigger buttons of `trigger="buttons"` (take a photo / choose a file). */
+/** Trigger buttons of `mode="buttons"` (take a photo / choose a file). */
 export const documentUploadTriggerButtonVariants = cva([
   "inline-flex min-h-9 items-center justify-center rounded-md border border-border",
   "px-3 text-sm font-medium hover:bg-accent/50 transition-colors",

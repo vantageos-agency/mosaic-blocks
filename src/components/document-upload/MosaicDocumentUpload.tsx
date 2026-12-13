@@ -24,7 +24,7 @@
  * downscaling (`imageMaxDimension` / `imageQuality`) re-encodes image files to JPEG
  * before `onFilesSelected`; a file that cannot be decoded is handed to the host
  * unchanged. With neither prop set, selection stays synchronous and untouched.
- * Button trigger: `trigger="buttons"` replaces the drop-zone with two buttons, a
+ * Button trigger: `mode="buttons"` replaces the drop-zone with two buttons, a
  * camera capture (`accept="image/*"`, `capture`, rear camera when omitted) and a
  * plain file picker honouring `accept` / `multiple`, plus a required empty-state
  * line while `files` is empty. Its labels (`captureButtonLabel`,
@@ -58,7 +58,7 @@
  *
  * @example
  * <MosaicDocumentUpload
- *   trigger="buttons"
+ *   mode="buttons"
  *   files={files}
  *   onFilesSelected={(selected) => uploadFiles(selected)}
  *   onRemoveFile={(id) => removeFile(id)}
@@ -160,7 +160,7 @@ export interface MosaicDocumentUploadFile {
   errorMessage?: string;
 }
 
-/** Props shared by both triggers (`"dropzone"` and `"buttons"`). */
+/** Props shared by both modes (`"dropzone"` and `"buttons"`). */
 export interface MosaicDocumentUploadBaseProps {
   /** Host-controlled list of files with their upload status. */
   files: MosaicDocumentUploadFile[];
@@ -191,14 +191,14 @@ export interface MosaicDocumentUploadBaseProps {
   sizeLabel: (sizeBytes: number) => string;
   /**
    * Native `accept` attribute forwarded to the file input. With
-   * `trigger="buttons"` it applies to the choose-a-file input only; the camera
+   * `mode="buttons"` it applies to the choose-a-file input only; the camera
    * input always accepts `image/*`.
    */
   accept?: string;
   /**
    * Sets the file input's `capture` attribute so mobile browsers open the camera:
    * `"user"` (front) or `"environment"` (rear). Omitted by default. With
-   * `trigger="buttons"` it sets the camera facing of the capture button's input
+   * `mode="buttons"` it sets the camera facing of the capture button's input
    * (`"environment"` when omitted); the choose-a-file input never carries it.
    */
   capture?: "user" | "environment";
@@ -216,7 +216,7 @@ export interface MosaicDocumentUploadBaseProps {
   imageQuality?: number;
   /**
    * Allow selecting/dropping more than one file at a time. With
-   * `trigger="buttons"` it applies to the choose-a-file input; a camera capture
+   * `mode="buttons"` it applies to the choose-a-file input; a camera capture
    * is always one photo. @default false
    */
   multiple?: boolean;
@@ -228,8 +228,8 @@ export interface MosaicDocumentUploadBaseProps {
 
 /** Default trigger: a drag&drop zone with a click-to-browse button. */
 export interface MosaicDocumentUploadDropZoneProps extends MosaicDocumentUploadBaseProps {
-  /** Selection trigger. Omitted or `"dropzone"`: the drag&drop zone. */
-  trigger?: "dropzone";
+  /** Selection mode. Omitted or `"dropzone"`: the drag&drop zone. */
+  mode?: "dropzone";
   /** Drop-zone label shown when idle (not dragging). Required, no default. */
   idleLabel: string;
   /** Drop-zone label shown while a drag is over the zone. Required, no default. */
@@ -247,8 +247,8 @@ export interface MosaicDocumentUploadDropZoneProps extends MosaicDocumentUploadB
  * "choose a file" button, with an empty-state line while no file is listed.
  */
 export interface MosaicDocumentUploadButtonsProps extends MosaicDocumentUploadBaseProps {
-  /** Selection trigger: two buttons, camera capture and file picker. */
-  trigger: "buttons";
+  /** Selection mode: two buttons, camera capture and file picker. */
+  mode: "buttons";
   /** Label of the camera-capture button. Required, no default. */
   captureButtonLabel: string;
   /** Label of the choose-a-file button. Required, no default. */
@@ -263,7 +263,7 @@ export type MosaicDocumentUploadProps =
 
 // ── File list ─────────────────────────────────────────────────────────────────
 
-/** One status row per file, shared by both triggers. Renders nothing when empty. */
+/** One status row per file, shared by both modes. Renders nothing when empty. */
 function MosaicDocumentUploadFileList({
   files,
   onRemoveFile,
@@ -421,12 +421,12 @@ export function MosaicDocumentUpload(props: MosaicDocumentUploadProps) {
     />
   );
 
-  if (props.trigger === "buttons") {
+  if (props.mode === "buttons") {
     return (
       <div
         ref={ref}
         data-slot="document-upload"
-        data-trigger="buttons"
+        data-mode="buttons"
         className={cn("flex flex-col gap-4", className)}
       >
         <div data-slot="document-upload-buttons" className="flex flex-wrap gap-2">
