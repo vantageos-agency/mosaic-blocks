@@ -11,12 +11,12 @@
  *
  * One case per popup kind found by
  *   grep -rln "Portal" src --include=*.tsx | grep -v test | grep -v stories
- * plus the HeroUI Popover of ./registre (ChoixColonnes).
+ * plus the HeroUI popups of ./registre (ChoixColonnes Popover, PanneauRegistreShell Drawer).
  */
 
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import * as React from "react";
+import type * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { MosaicAgentBuilderModal } from "../agent-builder-modal/MosaicAgentBuilderModal.js";
@@ -39,6 +39,7 @@ import { MosaicDropdownMenu } from "../dropdown-menu/MosaicDropdownMenu.js";
 import { MosaicEditMemoryDialog } from "../edit-memory-dialog/MosaicEditMemoryDialog.js";
 import { MosaicModelSelector } from "../model-selector/MosaicModelSelector.js";
 import { ChoixColonnes } from "../registre/ChoixColonnes.js";
+import { PanneauRegistreShell } from "../registre/PanneauRegistreShell.js";
 import { MosaicSelect } from "../select/MosaicSelect.js";
 import { MosaicToolToggleList } from "../tool-toggle-list/MosaicToolToggleList.js";
 import { MosaicTooltip } from "../tooltip/MosaicTooltip.js";
@@ -46,7 +47,10 @@ import { MosaicAdaptiveModal } from "./MosaicAdaptiveModal.js";
 
 type User = ReturnType<typeof userEvent.setup>;
 
-function InModal({ children, title = "Reservation" }: { children: React.ReactNode; title?: string }) {
+function InModal({
+  children,
+  title = "Reservation",
+}: { children: React.ReactNode; title?: string }) {
   return (
     <MosaicAdaptiveModal isOpen onClose={() => {}} title={title} closeAriaLabel="Close dialog">
       {children}
@@ -322,6 +326,31 @@ describe("MosaicAdaptiveModal — portal-rendered popups mount inside the open d
     await expectMountedInside(dialog, () =>
       screen.queryByRole("group", { name: "Visible columns" }),
     );
+  });
+
+  it("PanneauRegistreShell (HeroUI Drawer, ./registre): the drawer mounts inside the dialog", async () => {
+    const dialog = renderInModal(
+      <PanneauRegistreShell
+        open
+        onOpenChange={() => {}}
+        ariaLabel="Row detail"
+        labels={{
+          resizeHandle: "Resize",
+          close: "Close panel",
+          previousRow: "Previous",
+          nextRow: "Next",
+        }}
+        contexte="Row context"
+        onPrev={() => {}}
+        onNext={() => {}}
+        prevDisabled={false}
+        nextDisabled={false}
+      >
+        <input aria-label="panel-field" />
+      </PanneauRegistreShell>,
+    );
+
+    await expectMountedInside(dialog, () => screen.queryByLabelText("panel-field"));
   });
 
   it("a popup in a modal nested in another modal mounts inside the INNER dialog", async () => {

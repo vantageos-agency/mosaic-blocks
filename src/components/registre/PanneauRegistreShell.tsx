@@ -25,6 +25,7 @@ import {
   useState,
 } from "react";
 import { isEditableTarget } from "../document-review/row-navigation.js";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 
 const DEFAULT_WIDTH_RATIO = 0.45;
 const MIN_WIDTH_PX = 360;
@@ -80,6 +81,11 @@ export function PanneauRegistreShell({
   nextDisabled,
   children,
 }: PanneauRegistreShellProps) {
+  // Inside an open Mosaic modal the drawer portals into its <dialog> (top layer).
+  // `null` = that element is not mounted yet; react-aria has no "wait" state for
+  // its portal container, so the drawer stays closed until it is known rather
+  // than mounting under document.body first.
+  const portalContainer = usePortalContainer();
   // null until measured on the client.
   const [widthPx, setWidthPx] = useState<number | null>(null);
   const dragStart = useRef<{ x: number; width: number } | null>(null);
@@ -144,8 +150,8 @@ export function PanneauRegistreShell({
   const widthRule = CSS_RULES.width(resolvedWidth);
 
   return (
-    <Drawer isOpen={open} onOpenChange={onOpenChange}>
-      <Drawer.Backdrop>
+    <Drawer isOpen={open && portalContainer !== null} onOpenChange={onOpenChange}>
+      <Drawer.Backdrop UNSTABLE_portalContainer={portalContainer ?? undefined}>
         <Drawer.Content placement="right">
           <style>{widthRule}</style>
           <Drawer.Dialog
