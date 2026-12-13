@@ -8,10 +8,10 @@
     "class-variance-authority"
   ],
   "registryDependencies": [
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.46-alpha/r/mosaic-select.json",
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.46-alpha/r/mosaic-tag-input.json",
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.46-alpha/r/mosaic-textarea.json",
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.46-alpha/r/use-portal-container.json"
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.47-alpha/r/mosaic-select.json",
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.47-alpha/r/mosaic-tag-input.json",
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.47-alpha/r/mosaic-textarea.json",
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.47-alpha/r/use-portal-container.json"
   ],
   "files": [
     {
