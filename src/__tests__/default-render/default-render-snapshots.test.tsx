@@ -144,7 +144,11 @@ describe("default-render snapshots", () => {
 
   it("MosaicSelect with a non-conflicting className", () => {
     const { container } = render(
-      <MosaicSelect items={[{ value: "a", label: "A" }]} placeholder="Pick" className="my-select" />,
+      <MosaicSelect
+        items={[{ value: "a", label: "A" }]}
+        placeholder="Pick"
+        className="my-select"
+      />,
     );
     expect(container.innerHTML).toMatchSnapshot();
   });
