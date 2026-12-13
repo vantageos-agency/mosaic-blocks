@@ -5,19 +5,32 @@
  * Source: https://github.com/heyfabrika/styleui/blob/main/components/ui/button.tsx
  *
  * Uses @base-ui/react/button as the headless base per ADR-0001.
- * Styling: Tailwind v4 + cva variants. No tailwind-merge needed (single source).
+ * Styling: Tailwind v4 + cva variants. A consumer `className` is merged with
+ * tailwind-merge: a consumer class wins over the base class it conflicts with,
+ * without `!`. With no `className`, the class string is the cva output unchanged.
  * API: data-slot="button" attribution, ref as regular prop (React 19).
  */
 
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import type { VariantProps } from "class-variance-authority";
 import type * as React from "react";
+import { twMerge } from "tailwind-merge";
 import { buttonVariants } from "./button-variants.js";
 
 // ── Utility ──────────────────────────────────────────────────────────────────
 
-function cn(...classes: (string | undefined | null | false)[]): string {
-  return classes.filter(Boolean).join(" ");
+/**
+ * Appends the consumer `className` to the base classes, dropping every base class
+ * the consumer overrides (tailwind-merge decides the conflict). Base classes are
+ * never merged among themselves, so a render with no conflicting consumer class
+ * is byte-identical to a plain concatenation.
+ */
+function mergeClassName(base: string, consumer: string | undefined): string {
+  if (!consumer) return base;
+  const kept = base
+    .split(/\s+/)
+    .filter((token) => token && twMerge(token, consumer).split(" ").includes(token));
+  return [...kept, consumer].join(" ");
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -45,7 +58,7 @@ export function MosaicButton({ className, variant, size, ref, ...props }: Mosaic
     <ButtonPrimitive
       ref={ref as React.Ref<HTMLButtonElement>}
       data-slot="button"
-      className={cn(buttonVariants({ variant, size }), className)}
+      className={mergeClassName(buttonVariants({ variant, size }), className)}
       {...props}
     />
   );

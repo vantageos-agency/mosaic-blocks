@@ -8,6 +8,8 @@
  */
 
 import { cva } from "class-variance-authority";
+import { twMerge } from "tailwind-merge";
+import { buttonVariants } from "../button/button-variants.js";
 
 /** Drop-zone container variants — idle vs. drag-over. */
 export const documentUploadDropZoneVariants = cva(
@@ -84,3 +86,16 @@ export const documentUploadTriggerButtonVariants = cva([
   "px-3 text-sm font-medium hover:bg-accent/50 transition-colors",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 ]);
+
+/**
+ * Pill form of a `mode="buttons"` trigger, opted into per trigger
+ * (`captureButtonVariant` / `chooseButtonVariant`). Reuses MosaicButton's
+ * variants: `"primary"` is its filled `default` variant, `"outline"` its
+ * `outline` variant, both fully rounded.
+ */
+export function documentUploadPillTriggerVariants(variant: "primary" | "outline"): string {
+  return twMerge(
+    buttonVariants({ variant: variant === "primary" ? "default" : "outline" }),
+    "rounded-full",
+  );
+}

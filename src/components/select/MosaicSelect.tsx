@@ -6,17 +6,34 @@
  *
  * data-slot="select" on Trigger, "select-popup" on Popup.
  * Items render with role=option (managed by base-ui).
- * Styling: Tailwind v4 semantic tokens only.
+ * Styling: Tailwind v4 semantic tokens only. A consumer `className` is merged
+ * into the trigger with tailwind-merge: a consumer class wins over the base class
+ * it conflicts with, without `!`.
  */
 
 import { Select } from "@base-ui/react/select";
 import * as React from "react";
+import { twMerge } from "tailwind-merge";
 import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 
 // ── Utility ──────────────────────────────────────────────────────────────────
 
 function cn(...classes: (string | undefined | null | false)[]): string {
   return classes.filter(Boolean).join(" ");
+}
+
+/**
+ * Appends the consumer `className` to the base classes, dropping every base class
+ * the consumer overrides (tailwind-merge decides the conflict). Base classes are
+ * never merged among themselves, so a render with no conflicting consumer class
+ * is byte-identical to a plain concatenation.
+ */
+function mergeClassName(base: string, consumer: string | undefined): string {
+  if (!consumer) return base;
+  const kept = base
+    .split(/\s+/)
+    .filter((token) => token && twMerge(token, consumer).split(" ").includes(token));
+  return [...kept, consumer].join(" ");
 }
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -88,14 +105,16 @@ export function MosaicSelect({
     >
       <Select.Trigger
         data-slot="select"
-        className={cn(
-          "inline-flex h-9 w-full min-w-[8rem] items-center justify-between gap-2",
-          "rounded-md border border-border bg-background px-3 py-2",
-          "text-sm text-foreground shadow-xs outline-none",
-          "hover:bg-muted",
-          "focus-visible:ring-ring focus-visible:ring-[3px]",
-          "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
-          "data-[popup-open]:ring-ring data-[popup-open]:ring-[3px]",
+        className={mergeClassName(
+          cn(
+            "inline-flex h-9 w-full min-w-[8rem] items-center justify-between gap-2",
+            "rounded-md border border-border bg-background px-3 py-2",
+            "text-sm text-foreground shadow-xs outline-none",
+            "hover:bg-muted",
+            "focus-visible:ring-ring focus-visible:ring-[3px]",
+            "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+            "data-[popup-open]:ring-ring data-[popup-open]:ring-[3px]",
+          ),
           className,
         )}
       >
