@@ -43,6 +43,11 @@ export function ChoixColonnes({
   formatLibelle = (libelle) => libelle,
   ouvertParDefaut = false,
 }: ChoixColonnesProps) {
+  // Inside an open Mosaic modal the popover portals into its <dialog> (top layer);
+  // `null` means that element is not mounted yet. react-aria has no "wait" state
+  // for its portal container, so the content is not rendered until it is known:
+  // mounted under document.body first, it would hide the dialog from assistive
+  // technology (aria-hidden outside the popover) and then move into it.
   const portalContainer = usePortalContainer();
   const [ouvert, setOuvert] = useState(ouvertParDefaut);
 
@@ -55,30 +60,32 @@ export function ChoixColonnes({
       <Button variant="outline" size="sm">
         {labels.columnsButton(nbMasquees)}
       </Button>
-      <Popover.Content placement="bottom" UNSTABLE_portalContainer={portalContainer ?? undefined}>
-        <Popover.Dialog>
-          <fieldset
-            aria-label={labels.columnsGroupAriaLabel}
-            className="z-50 max-h-[60vh] w-72 overflow-y-auto border-0 p-1"
-          >
-            {colonnes.map((c) => (
-              <Checkbox
-                key={c.champ}
-                isSelected={estVisible(visibilite, c.champ)}
-                onChange={() => onBasculer(c.champ)}
-              >
-                <Checkbox.Content className={OPTION_CLASS}>
-                  <Checkbox.Control>
-                    <Checkbox.Indicator />
-                  </Checkbox.Control>
-                  <span className="w-4 tabular-nums text-muted-foreground">{c.lettre}</span>
-                  <span>{formatLibelle(c.libelle)}</span>
-                </Checkbox.Content>
-              </Checkbox>
-            ))}
-          </fieldset>
-        </Popover.Dialog>
-      </Popover.Content>
+      {portalContainer !== null && (
+        <Popover.Content placement="bottom" UNSTABLE_portalContainer={portalContainer}>
+          <Popover.Dialog>
+            <fieldset
+              aria-label={labels.columnsGroupAriaLabel}
+              className="z-50 max-h-[60vh] w-72 overflow-y-auto border-0 p-1"
+            >
+              {colonnes.map((c) => (
+                <Checkbox
+                  key={c.champ}
+                  isSelected={estVisible(visibilite, c.champ)}
+                  onChange={() => onBasculer(c.champ)}
+                >
+                  <Checkbox.Content className={OPTION_CLASS}>
+                    <Checkbox.Control>
+                      <Checkbox.Indicator />
+                    </Checkbox.Control>
+                    <span className="w-4 tabular-nums text-muted-foreground">{c.lettre}</span>
+                    <span>{formatLibelle(c.libelle)}</span>
+                  </Checkbox.Content>
+                </Checkbox>
+              ))}
+            </fieldset>
+          </Popover.Dialog>
+        </Popover.Content>
+      )}
     </Popover>
   );
 }
