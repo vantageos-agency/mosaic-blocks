@@ -181,6 +181,11 @@ const NON_FUNCTION_PUBLIC_EXPORTS: { component: string; reason: string }[] = [
     reason:
       "Not a React component — a server-side Clerk->Convex webhook handler (.ts). It renders nothing, so it has no branch that can lie about a prop.",
   },
+  {
+    component: "MosaicPortalContainerContext",
+    reason:
+      "Not a component — a React context object (`export const MosaicPortalContainerContext = sharedContext()`). It has no props and renders nothing; MosaicPortalContainerProvider, the component over it, IS analyzed.",
+  },
 ];
 
 // ── File discovery ──────────────────────────────────────────────────────────
