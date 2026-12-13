@@ -24,6 +24,12 @@
  * downscaling (`imageMaxDimension` / `imageQuality`) re-encodes image files to JPEG
  * before `onFilesSelected`; a file that cannot be decoded is handed to the host
  * unchanged. With neither prop set, selection stays synchronous and untouched.
+ * Button trigger: `trigger="buttons"` replaces the drop-zone with two buttons, a
+ * camera capture (`accept="image/*"`, `capture`, rear camera when omitted) and a
+ * plain file picker honouring `accept` / `multiple`, plus a required empty-state
+ * line while `files` is empty. Its labels (`captureButtonLabel`,
+ * `chooseButtonLabel`, `emptyLabel`) are required in that mode only; the
+ * drop-zone labels are required in the default mode only.
  * Bilingual: every user-facing string (idle/drag/browse/accept-hint/status
  * labels/remove label/error message) is a required caller-supplied prop —
  * zero hardcoded copy, zero default.
@@ -49,6 +55,21 @@
  *   sizeLabel={(bytes) => `${(bytes / 1024).toFixed(1)} Ko`}
  *   dropZoneAriaLabel="Zone de dépôt de document"
  * />
+ *
+ * @example
+ * <MosaicDocumentUpload
+ *   trigger="buttons"
+ *   files={files}
+ *   onFilesSelected={(selected) => uploadFiles(selected)}
+ *   onRemoveFile={(id) => removeFile(id)}
+ *   captureButtonLabel="Prendre une photo"
+ *   chooseButtonLabel="Choisir un fichier"
+ *   emptyLabel="Aucune pièce jointe pour l'instant."
+ *   accept="image/*,.pdf"
+ *   removeFileAriaLabel={(name) => `Supprimer ${name}`}
+ *   statusLabels={{ uploading: "Envoi en cours", success: "Envoyé", error: "Échec" }}
+ *   sizeLabel={(bytes) => `${(bytes / 1024).toFixed(1)} Ko`}
+ * />
  */
 
 import type * as React from "react";
@@ -59,6 +80,7 @@ import {
   documentUploadProgressFillVariants,
   documentUploadProgressTrackVariants,
   documentUploadStatusLabelVariants,
+  documentUploadTriggerButtonVariants,
 } from "./document-upload-variants.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
@@ -138,27 +160,18 @@ export interface MosaicDocumentUploadFile {
   errorMessage?: string;
 }
 
-export interface MosaicDocumentUploadProps {
+/** Props shared by both triggers (`"dropzone"` and `"buttons"`). */
+export interface MosaicDocumentUploadBaseProps {
   /** Host-controlled list of files with their upload status. */
   files: MosaicDocumentUploadFile[];
   /**
-   * Called with the raw browser `File[]` chosen via drag&drop or the file
-   * picker. The component performs no upload itself — the host decides
-   * where the files go and how `files` state is updated afterward.
+   * Called with the raw browser `File[]` chosen via drag&drop, the file
+   * picker or the camera. The component performs no upload itself — the host
+   * decides where the files go and how `files` state is updated afterward.
    */
   onFilesSelected: (files: File[]) => void;
   /** Called with a file's id when its remove button is activated. */
   onRemoveFile: (id: string) => void;
-  /** Drop-zone label shown when idle (not dragging). Required, no default. */
-  idleLabel: string;
-  /** Drop-zone label shown while a drag is over the zone. Required, no default. */
-  dragActiveLabel: string;
-  /** Label for the click-to-browse button. Required, no default. */
-  browseButtonLabel: string;
-  /** Supporting hint text (accepted formats / size limit). Required, no default. */
-  acceptHint: string;
-  /** Accessible name for the drop-zone region (`aria-label`). Required, no default. */
-  dropZoneAriaLabel: string;
   /**
    * Per-file accessible name for the remove button, e.g.
    * `(name) => \`Remove ${name}\``. Required — no hardcoded "Remove" string
@@ -176,11 +189,17 @@ export interface MosaicDocumentUploadProps {
    * Required — the library never hardcodes a unit string ("KB", "Ko", ...).
    */
   sizeLabel: (sizeBytes: number) => string;
-  /** Native `accept` attribute forwarded to the hidden file input. */
+  /**
+   * Native `accept` attribute forwarded to the file input. With
+   * `trigger="buttons"` it applies to the choose-a-file input only; the camera
+   * input always accepts `image/*`.
+   */
   accept?: string;
   /**
    * Sets the file input's `capture` attribute so mobile browsers open the camera:
-   * `"user"` (front) or `"environment"` (rear). Omitted by default.
+   * `"user"` (front) or `"environment"` (rear). Omitted by default. With
+   * `trigger="buttons"` it sets the camera facing of the capture button's input
+   * (`"environment"` when omitted); the choose-a-file input never carries it.
    */
   capture?: "user" | "environment";
   /**
@@ -195,12 +214,135 @@ export interface MosaicDocumentUploadProps {
    * every image to JPEG, which loses PNG transparency and GIF animation.
    */
   imageQuality?: number;
-  /** Allow selecting/dropping more than one file at a time. @default false */
+  /**
+   * Allow selecting/dropping more than one file at a time. With
+   * `trigger="buttons"` it applies to the choose-a-file input; a camera capture
+   * is always one photo. @default false
+   */
   multiple?: boolean;
   /** Additional Tailwind classes on the root element. */
   className?: string;
   /** React 19 ref prop — forwarded to the root element. */
   ref?: React.Ref<HTMLDivElement>;
+}
+
+/** Default trigger: a drag&drop zone with a click-to-browse button. */
+export interface MosaicDocumentUploadDropZoneProps extends MosaicDocumentUploadBaseProps {
+  /** Selection trigger. Omitted or `"dropzone"`: the drag&drop zone. */
+  trigger?: "dropzone";
+  /** Drop-zone label shown when idle (not dragging). Required, no default. */
+  idleLabel: string;
+  /** Drop-zone label shown while a drag is over the zone. Required, no default. */
+  dragActiveLabel: string;
+  /** Label for the click-to-browse button. Required, no default. */
+  browseButtonLabel: string;
+  /** Supporting hint text (accepted formats / size limit). Required, no default. */
+  acceptHint: string;
+  /** Accessible name for the drop-zone region (`aria-label`). Required, no default. */
+  dropZoneAriaLabel: string;
+}
+
+/**
+ * Button trigger: a "take a photo" button (camera on phone and tablet) and a
+ * "choose a file" button, with an empty-state line while no file is listed.
+ */
+export interface MosaicDocumentUploadButtonsProps extends MosaicDocumentUploadBaseProps {
+  /** Selection trigger: two buttons, camera capture and file picker. */
+  trigger: "buttons";
+  /** Label of the camera-capture button. Required, no default. */
+  captureButtonLabel: string;
+  /** Label of the choose-a-file button. Required, no default. */
+  chooseButtonLabel: string;
+  /** Line shown in place of the file list while `files` is empty. Required, no default. */
+  emptyLabel: string;
+}
+
+export type MosaicDocumentUploadProps =
+  | MosaicDocumentUploadDropZoneProps
+  | MosaicDocumentUploadButtonsProps;
+
+// ── File list ─────────────────────────────────────────────────────────────────
+
+/** One status row per file, shared by both triggers. Renders nothing when empty. */
+function MosaicDocumentUploadFileList({
+  files,
+  onRemoveFile,
+  removeFileAriaLabel,
+  statusLabels,
+  sizeLabel,
+}: Pick<
+  MosaicDocumentUploadBaseProps,
+  "files" | "onRemoveFile" | "removeFileAriaLabel" | "statusLabels" | "sizeLabel"
+>) {
+  if (files.length === 0) return null;
+  return (
+    <ul data-slot="document-upload-file-list" className="flex flex-col gap-2">
+      {files.map((file) => (
+        <li
+          key={file.id}
+          data-slot="document-upload-file-row"
+          data-status={file.status}
+          className={documentUploadFileRowVariants({ status: file.status })}
+        >
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-2">
+              <p data-slot="document-upload-file-name" className="text-sm font-medium truncate">
+                {file.name}
+              </p>
+              <span
+                data-slot="document-upload-status-label"
+                className={documentUploadStatusLabelVariants({ status: file.status })}
+              >
+                {statusLabels[file.status]}
+              </span>
+            </div>
+            <p data-slot="document-upload-file-size" className="text-xs text-muted-foreground">
+              {sizeLabel(file.sizeBytes)}
+            </p>
+
+            {file.status === "uploading" && (
+              <div
+                data-slot="document-upload-progress-track"
+                role="progressbar"
+                // Non-interactive status indicator: not a tab stop, but still
+                // programmatically focusable to satisfy a11y/useFocusableInteractive.
+                tabIndex={-1}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={file.progress ?? 0}
+                className={cn(documentUploadProgressTrackVariants(), "mt-2")}
+              >
+                <div
+                  data-slot="document-upload-progress-fill"
+                  className={documentUploadProgressFillVariants()}
+                  style={{ width: `${file.progress ?? 0}%` }}
+                />
+              </div>
+            )}
+
+            {file.status === "error" && file.errorMessage !== undefined && (
+              <p
+                data-slot="document-upload-error-message"
+                className="mt-1 text-xs text-destructive"
+              >
+                {file.errorMessage}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            data-slot="document-upload-remove-button"
+            aria-label={removeFileAriaLabel(file.name)}
+            onClick={() => onRemoveFile(file.id)}
+            className="shrink-0 inline-flex min-h-9 min-w-9 items-center justify-center rounded-md hover:bg-accent/50 transition-colors"
+          >
+            {file.status === "success" ? "✓" : "✕"}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -213,28 +355,25 @@ export interface MosaicDocumentUploadProps {
  * props, and reports file selection / removal via callbacks. No network
  * call, no upload simulation, no built-in copy.
  */
-export function MosaicDocumentUpload({
-  files,
-  onFilesSelected,
-  onRemoveFile,
-  idleLabel,
-  dragActiveLabel,
-  browseButtonLabel,
-  acceptHint,
-  dropZoneAriaLabel,
-  removeFileAriaLabel,
-  statusLabels,
-  sizeLabel,
-  accept,
-  capture,
-  imageMaxDimension,
-  imageQuality,
-  multiple = false,
-  className,
-  ref,
-}: MosaicDocumentUploadProps) {
+export function MosaicDocumentUpload(props: MosaicDocumentUploadProps) {
+  const {
+    files,
+    onFilesSelected,
+    onRemoveFile,
+    removeFileAriaLabel,
+    statusLabels,
+    sizeLabel,
+    accept,
+    capture,
+    imageMaxDimension,
+    imageQuality,
+    multiple = false,
+    className,
+    ref,
+  } = props;
   const [isDragActive, setIsDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const captureInputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
 
   const downscale = imageMaxDimension !== undefined || imageQuality !== undefined;
@@ -272,18 +411,87 @@ export function MosaicDocumentUpload({
     event.target.value = "";
   }
 
+  const fileList = (
+    <MosaicDocumentUploadFileList
+      files={files}
+      onRemoveFile={onRemoveFile}
+      removeFileAriaLabel={removeFileAriaLabel}
+      statusLabels={statusLabels}
+      sizeLabel={sizeLabel}
+    />
+  );
+
+  if (props.trigger === "buttons") {
+    return (
+      <div
+        ref={ref}
+        data-slot="document-upload"
+        data-trigger="buttons"
+        className={cn("flex flex-col gap-4", className)}
+      >
+        <div data-slot="document-upload-buttons" className="flex flex-wrap gap-2">
+          <input
+            ref={captureInputRef}
+            data-slot="document-upload-capture-input"
+            type="file"
+            className="hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+            accept="image/*"
+            capture={capture ?? "environment"}
+            onChange={handleInputChange}
+          />
+          <button
+            type="button"
+            data-slot="document-upload-capture-button"
+            onClick={() => captureInputRef.current?.click()}
+            className={documentUploadTriggerButtonVariants()}
+          >
+            {props.captureButtonLabel}
+          </button>
+          <input
+            ref={inputRef}
+            data-slot="document-upload-choose-input"
+            type="file"
+            className="hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+            accept={accept}
+            multiple={multiple}
+            onChange={handleInputChange}
+          />
+          <button
+            type="button"
+            data-slot="document-upload-choose-button"
+            onClick={() => inputRef.current?.click()}
+            className={documentUploadTriggerButtonVariants()}
+          >
+            {props.chooseButtonLabel}
+          </button>
+        </div>
+        {files.length === 0 ? (
+          <p data-slot="document-upload-empty-label" className="text-sm text-muted-foreground">
+            {props.emptyLabel}
+          </p>
+        ) : (
+          fileList
+        )}
+      </div>
+    );
+  }
+
   return (
     <div ref={ref} data-slot="document-upload" className={cn("flex flex-col gap-4", className)}>
       <div
         data-slot="document-upload-drop-zone"
-        aria-label={dropZoneAriaLabel}
+        aria-label={props.dropZoneAriaLabel}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={documentUploadDropZoneVariants({ dragActive: isDragActive })}
       >
         <p data-slot="document-upload-idle-label" className="text-sm font-medium">
-          {isDragActive ? dragActiveLabel : idleLabel}
+          {isDragActive ? props.dragActiveLabel : props.idleLabel}
         </p>
         <input
           ref={inputRef}
@@ -300,82 +508,15 @@ export function MosaicDocumentUpload({
             data-slot="document-upload-browse-button"
             className="inline-flex min-h-9 items-center justify-center rounded-md border border-border px-3 text-sm font-medium hover:bg-accent/50 transition-colors"
           >
-            {browseButtonLabel}
+            {props.browseButtonLabel}
           </span>
         </label>
         <p data-slot="document-upload-accept-hint" className="text-xs text-muted-foreground">
-          {acceptHint}
+          {props.acceptHint}
         </p>
       </div>
 
-      {files.length > 0 && (
-        <ul data-slot="document-upload-file-list" className="flex flex-col gap-2">
-          {files.map((file) => (
-            <li
-              key={file.id}
-              data-slot="document-upload-file-row"
-              data-status={file.status}
-              className={documentUploadFileRowVariants({ status: file.status })}
-            >
-              <div className="flex-1 min-w-0">
-                <div className="flex items-start justify-between gap-2">
-                  <p data-slot="document-upload-file-name" className="text-sm font-medium truncate">
-                    {file.name}
-                  </p>
-                  <span
-                    data-slot="document-upload-status-label"
-                    className={documentUploadStatusLabelVariants({ status: file.status })}
-                  >
-                    {statusLabels[file.status]}
-                  </span>
-                </div>
-                <p data-slot="document-upload-file-size" className="text-xs text-muted-foreground">
-                  {sizeLabel(file.sizeBytes)}
-                </p>
-
-                {file.status === "uploading" && (
-                  <div
-                    data-slot="document-upload-progress-track"
-                    role="progressbar"
-                    // Non-interactive status indicator: not a tab stop, but still
-                    // programmatically focusable to satisfy a11y/useFocusableInteractive.
-                    tabIndex={-1}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={file.progress ?? 0}
-                    className={cn(documentUploadProgressTrackVariants(), "mt-2")}
-                  >
-                    <div
-                      data-slot="document-upload-progress-fill"
-                      className={documentUploadProgressFillVariants()}
-                      style={{ width: `${file.progress ?? 0}%` }}
-                    />
-                  </div>
-                )}
-
-                {file.status === "error" && file.errorMessage !== undefined && (
-                  <p
-                    data-slot="document-upload-error-message"
-                    className="mt-1 text-xs text-destructive"
-                  >
-                    {file.errorMessage}
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="button"
-                data-slot="document-upload-remove-button"
-                aria-label={removeFileAriaLabel(file.name)}
-                onClick={() => onRemoveFile(file.id)}
-                className="shrink-0 inline-flex min-h-9 min-w-9 items-center justify-center rounded-md hover:bg-accent/50 transition-colors"
-              >
-                {file.status === "success" ? "✓" : "✕"}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {fileList}
     </div>
   );
 }

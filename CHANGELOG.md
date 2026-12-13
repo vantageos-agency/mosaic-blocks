@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — `MosaicDocumentUpload` two-button trigger: take a photo / choose a file (unreleased)
+
+- **`MosaicDocumentUpload`**: optional `trigger="buttons"` replaces the drop zone with a camera-capture button (`<input accept="image/*" capture>`, rear camera unless `capture="user"`) and a choose-a-file button (honours `accept` and `multiple`), plus an empty-state line while `files` is empty. In that mode `captureButtonLabel`, `chooseButtonLabel` and `emptyLabel` are required and the drop-zone labels are not. Without `trigger`, behaviour and required props are unchanged. New exported types: `MosaicDocumentUploadBaseProps`, `MosaicDocumentUploadDropZoneProps`, `MosaicDocumentUploadButtonsProps`.
+
 ### Fixed — popups inside an open `MosaicAdaptiveModal` are reachable: they mount inside its `<dialog>`, not under `document.body` (unreleased)
 
 `MosaicAdaptiveModal` opens a native `<dialog>` with `showModal()`, which puts it in the browser top layer and makes the rest of the document inert. Every portal-rendered popup of the library mounted under `document.body`, so inside an open modal its list sat under the top layer, in the inert part of the page, and could not be clicked (measured in a consumer: no option of any select inside a modal could be chosen).
