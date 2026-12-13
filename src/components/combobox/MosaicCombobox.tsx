@@ -14,6 +14,7 @@
 
 import { Combobox } from "@base-ui/react/combobox";
 import * as React from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 
 // Positioner placement types, derived from the public Combobox.Positioner
 // props contract (no private subpath import — `@base-ui/react` exports no
@@ -111,6 +112,7 @@ export function MosaicCombobox({
   collisionBoundary,
   collisionPadding,
 }: MosaicComboboxProps) {
+  const portalContainer = usePortalContainer();
   const [inputValue, setInputValue] = React.useState("");
 
   const filter = Combobox.useFilter({ sensitivity: "base" });
@@ -142,7 +144,7 @@ export function MosaicCombobox({
           )}
         />
 
-        <Combobox.Portal>
+        <Combobox.Portal container={portalContainer}>
           <Combobox.Positioner
             sideOffset={4}
             side={side}

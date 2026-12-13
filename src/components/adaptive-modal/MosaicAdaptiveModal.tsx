@@ -13,10 +13,18 @@
  * Framer-motion replaced with CSS transitions + @keyframes.
  * Respects prefers-reduced-motion.
  * No Radix/Vaul dependency — lib-portable.
+ *
+ * Popups: showModal() puts the <dialog> in the browser top layer and makes the
+ * rest of the document inert, so a popup portalled to document.body would be
+ * unreachable. The dialog element is published through
+ * MosaicPortalContainerProvider; every portal-rendered popup of the library
+ * mounts inside it. The dialog is `overflow-visible` so a popup positioned past
+ * its edge is not clipped (the panel keeps its own scroll).
  */
 
 import * as React from "react";
 import { useDevice } from "../device-provider/MosaicDeviceProvider.js";
+import { MosaicPortalContainerProvider } from "../portal-container/MosaicPortalContainer.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
 
@@ -112,7 +120,10 @@ export function MosaicAdaptiveModal({
   closeAriaLabel,
 }: MosaicAdaptiveModalProps) {
   const { isMobile } = useDevice();
-  const dialogRef = React.useRef<HTMLDialogElement>(null);
+  // The dialog element is state, not a ref: popups below read it from context
+  // and must re-render once it mounts; a new <dialog> (layout switch) re-runs
+  // the effects below.
+  const [dialogElement, setDialogElement] = React.useState<HTMLDialogElement | null>(null);
   const titleId = React.useId();
   const descId = React.useId();
 
@@ -122,18 +133,18 @@ export function MosaicAdaptiveModal({
 
   // Control native dialog open/close
   React.useEffect(() => {
-    const el = dialogRef.current;
+    const el = dialogElement;
     if (!el) return;
     if (isOpen) {
       if (!el.open) el.showModal();
     } else {
       if (el.open) el.close();
     }
-  }, [isOpen]);
+  }, [isOpen, dialogElement]);
 
   // Native dialog fires 'cancel' on Escape — map to onClose
   React.useEffect(() => {
-    const el = dialogRef.current;
+    const el = dialogElement;
     if (!el) return;
     const handler = (e: Event) => {
       e.preventDefault();
@@ -141,7 +152,7 @@ export function MosaicAdaptiveModal({
     };
     el.addEventListener("cancel", handler);
     return () => el.removeEventListener("cancel", handler);
-  }, [onClose]);
+  }, [onClose, dialogElement]);
 
   // Lock body scroll when open
   React.useEffect(() => {
@@ -161,15 +172,21 @@ export function MosaicAdaptiveModal({
     if (e.target === e.currentTarget) onClose();
   };
 
+  const withPortalContainer = (dialog: React.ReactElement) => (
+    <MosaicPortalContainerProvider container={dialogElement}>
+      {dialog}
+    </MosaicPortalContainerProvider>
+  );
+
   if (isMobile) {
     // Bottom sheet — rendered inside a <dialog>
-    return (
+    return withPortalContainer(
       <dialog
-        ref={dialogRef}
+        ref={setDialogElement}
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         data-slot="adaptive-modal"
-        className="mosaic-modal-dialog m-0 h-full w-full max-w-full border-0 bg-transparent p-0 backdrop:bg-black/50 open:flex open:items-end"
+        className="mosaic-modal-dialog m-0 h-full w-full max-w-full overflow-visible border-0 bg-transparent p-0 backdrop:bg-black/50 open:flex open:items-end"
         onClick={handleDialogClick}
         onKeyDown={() => {
           /* Escape handled natively via dialog cancel event */
@@ -202,18 +219,18 @@ export function MosaicAdaptiveModal({
           {/* Body */}
           <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 pt-3">{children}</div>
         </div>
-      </dialog>
+      </dialog>,
     );
   }
 
   // Desktop centered modal
-  return (
+  return withPortalContainer(
     <dialog
-      ref={dialogRef}
+      ref={setDialogElement}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       data-slot="adaptive-modal"
-      className="mosaic-modal-dialog fixed inset-0 m-auto border-0 bg-transparent p-0 backdrop:bg-black/50"
+      className="mosaic-modal-dialog fixed inset-0 m-auto overflow-visible border-0 bg-transparent p-0 backdrop:bg-black/50"
       onClick={handleDialogClick}
       onKeyDown={() => {
         /* Escape handled natively via dialog cancel event */
@@ -265,7 +282,7 @@ export function MosaicAdaptiveModal({
         {/* Body */}
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">{children}</div>
       </div>
-    </dialog>
+    </dialog>,
   );
 }
 

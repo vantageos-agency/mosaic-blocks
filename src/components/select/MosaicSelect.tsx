@@ -11,6 +11,7 @@
 
 import { Select } from "@base-ui/react/select";
 import * as React from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 
 // ── Utility ──────────────────────────────────────────────────────────────────
 
@@ -69,6 +70,7 @@ export function MosaicSelect({
   name,
   className,
 }: MosaicSelectProps) {
+  const portalContainer = usePortalContainer();
   // Build value→label lookup so Select.Value renders the label, not the raw value
   const labelMap = React.useMemo(
     () => Object.fromEntries(items.map((item) => [item.value, item.label])),
@@ -105,7 +107,7 @@ export function MosaicSelect({
         </Select.Icon>
       </Select.Trigger>
 
-      <Select.Portal>
+      <Select.Portal container={portalContainer}>
         <Select.Positioner sideOffset={4}>
           <Select.Popup
             data-slot="select-popup"

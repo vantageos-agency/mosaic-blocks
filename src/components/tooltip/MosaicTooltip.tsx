@@ -16,6 +16,7 @@
 
 import { Tooltip } from "@base-ui/react/tooltip";
 import type * as React from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 
 // ── Utility ──────────────────────────────────────────────────────────────────
 
@@ -156,8 +157,9 @@ export function MosaicTooltipContent({
   hidden,
   className,
 }: MosaicTooltipContentProps) {
+  const portalContainer = usePortalContainer();
   return (
-    <Tooltip.Portal>
+    <Tooltip.Portal container={portalContainer}>
       <Tooltip.Positioner side={side} align={align} sideOffset={sideOffset}>
         <Tooltip.Popup
           data-slot="tooltip-content"
@@ -214,11 +216,12 @@ export function MosaicTooltip({
   align = "center",
   className,
 }: MosaicTooltipProps) {
+  const portalContainer = usePortalContainer();
   return (
     <Tooltip.Provider delay={delay}>
       <Tooltip.Root>
         <Tooltip.Trigger data-slot="tooltip-trigger" render={children as React.ReactElement} />
-        <Tooltip.Portal>
+        <Tooltip.Portal container={portalContainer}>
           <Tooltip.Positioner side={side} align={align} sideOffset={6}>
             <Tooltip.Popup
               data-slot="tooltip-content"

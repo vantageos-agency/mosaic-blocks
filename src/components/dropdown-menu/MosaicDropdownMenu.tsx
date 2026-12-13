@@ -11,6 +11,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import * as React from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 
 // ── Utility ──────────────────────────────────────────────────────────────────
 
@@ -65,11 +66,12 @@ export function MosaicDropdownMenu({
   onOpenChange,
   className,
 }: MosaicDropdownMenuProps) {
+  const portalContainer = usePortalContainer();
   return (
     <Menu.Root open={open} onOpenChange={onOpenChange}>
       <Menu.Trigger render={trigger as React.ReactElement} />
 
-      <Menu.Portal>
+      <Menu.Portal container={portalContainer}>
         <Menu.Positioner sideOffset={4}>
           <Menu.Popup
             data-slot="dropdown-menu"

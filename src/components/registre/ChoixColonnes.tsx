@@ -10,6 +10,7 @@
  */
 import { Button, Checkbox, Popover } from "@heroui/react";
 import { useState } from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 import { type ColonneChoisie, type EtatVisibilite, estVisible } from "./colonnes.js";
 
 export interface ChoixColonnesLabels {
@@ -42,6 +43,7 @@ export function ChoixColonnes({
   formatLibelle = (libelle) => libelle,
   ouvertParDefaut = false,
 }: ChoixColonnesProps) {
+  const portalContainer = usePortalContainer();
   const [ouvert, setOuvert] = useState(ouvertParDefaut);
 
   // Derived from the state every render, never kept apart: a separately
@@ -53,7 +55,7 @@ export function ChoixColonnes({
       <Button variant="outline" size="sm">
         {labels.columnsButton(nbMasquees)}
       </Button>
-      <Popover.Content placement="bottom">
+      <Popover.Content placement="bottom" UNSTABLE_portalContainer={portalContainer ?? undefined}>
         <Popover.Dialog>
           <fieldset
             aria-label={labels.columnsGroupAriaLabel}

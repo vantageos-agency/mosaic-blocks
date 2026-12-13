@@ -90,6 +90,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import * as React from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 import { MosaicSelect, type MosaicSelectItem } from "../select/MosaicSelect.js";
 import { MosaicTagInput } from "../tag-input/MosaicTagInput.js";
 import { MosaicTextarea } from "../textarea/MosaicTextarea.js";
@@ -221,6 +222,7 @@ export function MosaicEditMemoryDialog({
   cancelLabel,
   className,
 }: MosaicEditMemoryDialogProps) {
+  const portalContainer = usePortalContainer();
   const titleId = React.useId();
   const descriptionId = React.useId();
   const contentErrorId = React.useId();
@@ -234,7 +236,7 @@ export function MosaicEditMemoryDialog({
 
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => onOpenChange(nextOpen)} modal>
-      <Dialog.Portal>
+      <Dialog.Portal container={portalContainer}>
         <Dialog.Backdrop
           data-slot="edit-memory-dialog-backdrop"
           className={editMemoryDialogBackdropVariants()}
