@@ -401,3 +401,109 @@ describe("MosaicDocumentUpload image downscaling", () => {
     expect(toBlob).not.toHaveBeenCalled();
   });
 });
+
+describe("MosaicDocumentUpload trigger='buttons'", () => {
+  const BUTTONS_PROPS = {
+    trigger: "buttons" as const,
+    files: [] as MosaicDocumentUploadFile[],
+    onFilesSelected: vi.fn(),
+    onRemoveFile: vi.fn(),
+    captureButtonLabel: "Prendre une photo",
+    chooseButtonLabel: "Choisir un fichier",
+    emptyLabel: "Aucune pièce jointe pour l'instant.",
+    removeFileAriaLabel: (name: string) => `Supprimer ${name}`,
+    statusLabels: STATUS_LABELS,
+    sizeLabel: (bytes: number) => `${(bytes / 1024).toFixed(1)} Ko`,
+    accept: ".pdf,image/*",
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renders the capture and choose buttons with their required labels, and no drop zone", () => {
+    const { container } = render(<MosaicDocumentUpload {...BUTTONS_PROPS} />);
+    expect(screen.getByRole("button", { name: "Prendre une photo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choisir un fichier" })).toBeTruthy();
+    expect(container.querySelector("[data-slot='document-upload-drop-zone']")).toBeNull();
+  });
+
+  it("the capture button drives an image input with capture='environment'", () => {
+    const { container } = render(<MosaicDocumentUpload {...BUTTONS_PROPS} />);
+    const input = container.querySelector<HTMLInputElement>(
+      "[data-slot='document-upload-capture-input']",
+    );
+    if (!input) throw new Error("capture input not found");
+    expect(input.type).toBe("file");
+    expect(input.getAttribute("accept")).toBe("image/*");
+    expect(input.getAttribute("capture")).toBe("environment");
+    const click = vi.spyOn(input, "click");
+    fireEvent.click(screen.getByRole("button", { name: "Prendre une photo" }));
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("the choose button drives a plain file input honouring accept", () => {
+    const { container } = render(<MosaicDocumentUpload {...BUTTONS_PROPS} />);
+    const input = container.querySelector<HTMLInputElement>(
+      "[data-slot='document-upload-choose-input']",
+    );
+    if (!input) throw new Error("choose input not found");
+    expect(input.type).toBe("file");
+    expect(input.getAttribute("accept")).toBe(".pdf,image/*");
+    expect(input.hasAttribute("capture")).toBe(false);
+    const click = vi.spyOn(input, "click");
+    fireEvent.click(screen.getByRole("button", { name: "Choisir un fichier" }));
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls onFilesSelected with files chosen from either input", () => {
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <MosaicDocumentUpload {...BUTTONS_PROPS} onFilesSelected={onFilesSelected} />,
+    );
+    const photo = makeFile("photo.jpg", "image/jpeg");
+    const doc = makeFile("bon.pdf");
+    const capture = container.querySelector("[data-slot='document-upload-capture-input']");
+    const choose = container.querySelector("[data-slot='document-upload-choose-input']");
+    if (!capture || !choose) throw new Error("inputs not found");
+    fireEvent.change(capture, { target: { files: [photo] } });
+    fireEvent.change(choose, { target: { files: [doc] } });
+    expect(onFilesSelected.mock.calls).toEqual([[[photo]], [[doc]]]);
+  });
+
+  it("shows the empty-state label when no file is chosen, and hides it otherwise", () => {
+    const { rerender } = render(<MosaicDocumentUpload {...BUTTONS_PROPS} />);
+    expect(screen.getByText("Aucune pièce jointe pour l'instant.")).toBeTruthy();
+    rerender(
+      <MosaicDocumentUpload
+        {...BUTTONS_PROPS}
+        files={[{ id: "f1", name: "photo.jpg", sizeBytes: 2048, status: "success" }]}
+      />,
+    );
+    expect(screen.queryByText("Aucune pièce jointe pour l'instant.")).toBeNull();
+  });
+
+  it("lists chosen files with the existing file-row rendering and a remove action", () => {
+    const onRemoveFile = vi.fn();
+    const { container } = render(
+      <MosaicDocumentUpload
+        {...BUTTONS_PROPS}
+        onRemoveFile={onRemoveFile}
+        files={[{ id: "f1", name: "photo.jpg", sizeBytes: 2048, status: "success" }]}
+      />,
+    );
+    const row = container.querySelector("[data-slot='document-upload-file-row']");
+    expect(row?.getAttribute("data-status")).toBe("success");
+    expect(screen.getByText("photo.jpg")).toBeTruthy();
+    expect(screen.getByText("2.0 Ko")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer photo.jpg" }));
+    expect(onRemoveFile).toHaveBeenCalledWith("f1");
+  });
+
+  it("keeps the drop-zone behaviour when trigger is omitted", () => {
+    const { container } = render(<MosaicDocumentUpload {...BASE_PROPS} />);
+    expect(container.querySelector("[data-slot='document-upload-drop-zone']")).toBeTruthy();
+    expect(container.querySelector("[data-slot='document-upload-capture-input']")).toBeNull();
+    expect(container.querySelectorAll("input[type='file']")).toHaveLength(1);
+  });
+});
