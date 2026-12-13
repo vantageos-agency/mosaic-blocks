@@ -12,8 +12,8 @@
     "lucide-react"
   ],
   "registryDependencies": [
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.45-alpha/r/mosaic-document-table.json",
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.45-alpha/r/use-portal-container.json"
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.46-alpha/r/mosaic-document-table.json",
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.46-alpha/r/use-portal-container.json"
   ],
   "files": [
     {
