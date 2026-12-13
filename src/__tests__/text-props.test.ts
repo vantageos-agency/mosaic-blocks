@@ -110,11 +110,13 @@ const NON_TEXT: Record<string, string> = {
   avatarUrl: "URL or path, not wording",
   bottom: "CSS length or position value, not wording",
   capture: "closed set of identifiers (union/enum), not wording",
+  captureButtonVariant: "closed set of identifiers (union/enum), not wording",
   category:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   chevronPosition: "closed set of identifiers (union/enum), not wording",
   children:
     "composition content of layouts, providers and dialogs (MosaicKanbanColumn.tsx:58, MosaicAlertDialog.tsx:137, MosaicTooltip.tsx:40, MosaicMultiTenantProvider.tsx:52 and the other declaring sites); a literal JSX text child belongs to the consumer's JSX-text rule, not to a prop-value rule",
+  chooseButtonVariant: "closed set of identifiers (union/enum), not wording",
   className: "styling value (class, colour), not wording",
   classification:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
@@ -154,6 +156,7 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   email:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  emptyLabelPosition: "closed set of identifiers (union/enum), not wording",
   excerpt:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   extraSections:
@@ -170,6 +173,7 @@ const NON_TEXT: Record<string, string> = {
   getKey: "accessor or callback returning a key or data value, not wording",
   headerActions:
     "header control slot (MosaicKanbanColumn.tsx:56, MosaicAgentList.tsx:62, MosaicOrgPanel.tsx:876, PanneauRegistreShell.tsx:58), host-composed buttons or switchers, not wording",
+  headerClassName: "styling value (class, colour), not wording",
   href: "URL or path, not wording",
   icon: "icon or emoji node (MosaicCallout.tsx:33, MosaicEmptyState.tsx:29, MosaicAppSidebar.tsx:82, MosaicSelectorModal.tsx:38 and the other declaring sites), a glyph not a word",
   iconSrc: "URL or path, not wording",
@@ -255,6 +259,7 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   sortOrder: "closed set of identifiers (union/enum), not wording",
   source: "closed set of identifiers (union/enum), not wording",
+  stackedBelow: "closed set of identifiers (union/enum), not wording",
   src: "URL or path, not wording",
   status: "closed set of identifiers (union/enum), not wording",
   storageKey:

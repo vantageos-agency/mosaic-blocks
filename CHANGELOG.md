@@ -9,6 +9,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — keys parity: opt-in extensions of six blocks, default renders unchanged (unreleased)
+
+- **`MosaicStatsGrid`**: `variant="cards"` renders rounded tiles; `StatItem.accent` (a CSS colour value or `true` for the `--mosaic-stats-grid-accent` theme token) draws a coloured corner on a tile.
+- **`MosaicDataTable`**: `stackedBelow="sm" | "md" | "lg"` renders rows as cards below that breakpoint, each cell labelled with its column header.
+- **`MosaicAdaptiveModal`**: `headerClassName` styles the header; `closeLabel` makes the close control a text button; `showCloseOnMobile` shows the close control on the phone layout too.
+- **`MosaicButton`, `MosaicSelect`**: the consumer `className` is merged with tailwind-merge, so a conflicting consumer class wins without `!`. New dependency: `tailwind-merge`.
+- **`MosaicDocumentUpload`** (`mode="buttons"`): `captureButtonVariant` / `chooseButtonVariant` (`"primary" | "outline"`) render a trigger as a filled or outlined pill from MosaicButton's variants; `emptyLabelPosition="above"` places the empty-state line above the buttons.
+
 ### Added — `MosaicArtifactChart` horizontal stacked bars, row totals, dot legend, hidden header, sizing prop (unreleased)
 
 - **`MosaicArtifactChart`**: `config.layout: "horizontal"` (bar charts) draws one row per category with the category value at the left; `config.stacked` stacks the series of a category into one bar of segments sized by value against the largest row total (on the default vertical bar chart it gives every `Bar` one shared `stackId`); `config.totals` shows each row's total at the end of the row, formatted by the optional `labels.totalLabel`; `config.legend` in that layout is a dot legend above the rows. The horizontal layout is content-sized and renders without the `recharts` peer. `hideHeader` hides the title and both badges. `height` (pixels) gives the chart area a definite height so the bar/line/pie charts are not empty inside a parent with no fixed height. Every option is opt-in: the default markup is pinned by two snapshots recorded on main 9b41e27.

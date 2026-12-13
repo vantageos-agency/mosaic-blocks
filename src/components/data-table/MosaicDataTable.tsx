@@ -111,7 +111,47 @@ export interface MosaicDataTableProps<T> {
    * REQUIRED (no default, no fallback) — the host owns the language.
    */
   pagination?: MosaicDataTablePagination;
+  /**
+   * Stacked phone mode, opt-in. Below the given Tailwind breakpoint each row
+   * renders as a card and each cell is preceded by its column `header` as a
+   * label; at and above it the table renders as usual. Omitted: always a table.
+   */
+  stackedBelow?: "sm" | "md" | "lg";
 }
+
+/**
+ * Classes of the stacked mode, one static set per breakpoint so Tailwind's source
+ * scan sees every class literally.
+ */
+const STACKED_CLASSES = {
+  sm: {
+    table: "max-sm:block",
+    head: "max-sm:hidden",
+    body: "max-sm:flex max-sm:flex-col max-sm:gap-3",
+    row: "max-sm:flex max-sm:flex-col max-sm:rounded-xl max-sm:border max-sm:bg-card max-sm:p-3",
+    cell: "max-sm:flex max-sm:items-start max-sm:justify-between max-sm:gap-3 max-sm:px-0 max-sm:py-1.5 max-sm:text-right",
+    label: "sm:hidden",
+    block: "max-sm:block",
+  },
+  md: {
+    table: "max-md:block",
+    head: "max-md:hidden",
+    body: "max-md:flex max-md:flex-col max-md:gap-3",
+    row: "max-md:flex max-md:flex-col max-md:rounded-xl max-md:border max-md:bg-card max-md:p-3",
+    cell: "max-md:flex max-md:items-start max-md:justify-between max-md:gap-3 max-md:px-0 max-md:py-1.5 max-md:text-right",
+    label: "md:hidden",
+    block: "max-md:block",
+  },
+  lg: {
+    table: "max-lg:block",
+    head: "max-lg:hidden",
+    body: "max-lg:flex max-lg:flex-col max-lg:gap-3",
+    row: "max-lg:flex max-lg:flex-col max-lg:rounded-xl max-lg:border max-lg:bg-card max-lg:p-3",
+    cell: "max-lg:flex max-lg:items-start max-lg:justify-between max-lg:gap-3 max-lg:px-0 max-lg:py-1.5 max-lg:text-right",
+    label: "lg:hidden",
+    block: "max-lg:block",
+  },
+} as const;
 
 /**
  * Load-more pagination config. Required as a whole (no partial shape) —
@@ -185,8 +225,10 @@ export function MosaicDataTable<T>({
   ref,
   footerSlot,
   pagination,
+  stackedBelow,
 }: MosaicDataTableProps<T>) {
   const [sort, setSort] = useState<SortState | null>(null);
+  const stacked = stackedBelow ? STACKED_CLASSES[stackedBelow] : undefined;
 
   // ── Sort toggle ────────────────────────────────────────────────────────────
 
@@ -253,9 +295,10 @@ export function MosaicDataTable<T>({
     <table
       ref={ref}
       data-slot="data-table"
-      className={cn("w-full border-collapse text-sm", className)}
+      data-stacked-below={stackedBelow}
+      className={cn("w-full border-collapse text-sm", stacked?.table, className)}
     >
-      <thead data-slot="data-table-header">
+      <thead data-slot="data-table-header" className={stacked?.head}>
         <tr data-slot="data-table-header-row" className="border-b border-border bg-muted">
           {columns.map((col, colIndex) => {
             const isSortable = masterSortable && col.sortable;
@@ -293,13 +336,13 @@ export function MosaicDataTable<T>({
         </tr>
       </thead>
 
-      <tbody data-slot="data-table-body">
+      <tbody data-slot="data-table-body" className={stacked?.body}>
         {sortedRows.length === 0 ? (
-          <tr data-slot="data-table-empty-row">
+          <tr data-slot="data-table-empty-row" className={stacked?.block}>
             <td
               data-slot="data-table-empty-cell"
               colSpan={columns.length}
-              className="px-4 py-12 text-center text-muted-foreground"
+              className={cn("px-4 py-12 text-center text-muted-foreground", stacked?.block)}
             >
               {emptyState ?? emptyMessage}
             </td>
@@ -311,7 +354,10 @@ export function MosaicDataTable<T>({
               <tr
                 key={key}
                 data-slot="data-table-row"
-                className="border-b border-border hover:bg-muted/50 transition-colors"
+                className={cn(
+                  "border-b border-border hover:bg-muted/50 transition-colors",
+                  stacked?.row,
+                )}
               >
                 {columns.map((col, colIndex) => {
                   const rawVal = (row as Record<string, unknown>)[col.key];
@@ -324,8 +370,20 @@ export function MosaicDataTable<T>({
                         "px-4 py-3 text-foreground",
                         alignClass(col.align),
                         col.className,
+                        stacked?.cell,
                       )}
                     >
+                      {stacked && (
+                        <span
+                          data-slot="data-table-cell-label"
+                          className={cn(
+                            "shrink-0 text-left font-medium text-muted-foreground",
+                            stacked.label,
+                          )}
+                        >
+                          {col.header}
+                        </span>
+                      )}
                       {cell}
                     </td>
                   );
@@ -337,12 +395,12 @@ export function MosaicDataTable<T>({
       </tbody>
 
       {(footerSlot || pagination) && (
-        <tfoot data-slot="data-table-footer">
-          <tr data-slot="data-table-footer-row">
+        <tfoot data-slot="data-table-footer" className={stacked?.block}>
+          <tr data-slot="data-table-footer-row" className={stacked?.block}>
             <td
               data-slot="data-table-footer-cell"
               colSpan={columns.length}
-              className="px-4 py-3 text-center"
+              className={cn("px-4 py-3 text-center", stacked?.block)}
             >
               {footerSlot}
               {pagination && (

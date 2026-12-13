@@ -549,7 +549,8 @@
       "description": "Accessible button atom built on @base-ui/react. Variants: default, secondary, ghost, destructive, outline, link. Sizes: default, sm, lg, icon, icon-sm, icon-lg.",
       "dependencies": [
         "@base-ui/react",
-        "class-variance-authority"
+        "class-variance-authority",
+        "tailwind-merge"
       ],
       "files": [
         {
@@ -883,7 +884,8 @@
       "title": "MosaicDocumentUpload",
       "description": "MosaicDocumentUpload — presentational document drop-zone + file status list",
       "dependencies": [
-        "class-variance-authority"
+        "class-variance-authority",
+        "tailwind-merge"
       ],
       "files": [
         {
@@ -1904,7 +1906,8 @@
       "title": "MosaicSelect",
       "description": "Listbox select built on @base-ui/react/select. Props: items[], value, onValueChange, placeholder. Keyboard + focus management. data-slot=\"select\".",
       "dependencies": [
-        "@base-ui/react"
+        "@base-ui/react",
+        "tailwind-merge"
       ],
       "files": [
         {

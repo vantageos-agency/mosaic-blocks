@@ -27,7 +27,9 @@
  * Button trigger: `mode="buttons"` replaces the drop-zone with two buttons, a
  * camera capture (`accept="image/*"`, `capture`, rear camera when omitted) and a
  * plain file picker honouring `accept` / `multiple`, plus a required empty-state
- * line while `files` is empty. Its labels (`captureButtonLabel`,
+ * line while `files` is empty (below the buttons, or above with
+ * `emptyLabelPosition="above"`); each trigger can be a pill reusing MosaicButton's
+ * variants (`captureButtonVariant`, `chooseButtonVariant`). Its labels (`captureButtonLabel`,
  * `chooseButtonLabel`, `emptyLabel`) are required in that mode only; the
  * drop-zone labels are required in the default mode only.
  * Bilingual: every user-facing string (idle/drag/browse/accept-hint/status
@@ -77,6 +79,7 @@ import { useId, useRef, useState } from "react";
 import {
   documentUploadDropZoneVariants,
   documentUploadFileRowVariants,
+  documentUploadPillTriggerVariants,
   documentUploadProgressFillVariants,
   documentUploadProgressTrackVariants,
   documentUploadStatusLabelVariants,
@@ -255,6 +258,22 @@ export interface MosaicDocumentUploadButtonsProps extends MosaicDocumentUploadBa
   chooseButtonLabel: string;
   /** Line shown in place of the file list while `files` is empty. Required, no default. */
   emptyLabel: string;
+  /**
+   * Renders the capture button as a pill: `"primary"` filled, `"outline"`
+   * outlined (MosaicButton's variants). Omitted: the current trigger style.
+   */
+  captureButtonVariant?: "primary" | "outline";
+  /**
+   * Renders the choose-a-file button as a pill: `"primary"` filled, `"outline"`
+   * outlined (MosaicButton's variants). Omitted: the current trigger style.
+   */
+  chooseButtonVariant?: "primary" | "outline";
+  /**
+   * Where the empty-state line sits while `files` is empty: `"below"` the
+   * buttons (default) or `"above"` them. The file list stays below the buttons.
+   * @default "below"
+   */
+  emptyLabelPosition?: "above" | "below";
 }
 
 export type MosaicDocumentUploadProps =
@@ -422,6 +441,12 @@ export function MosaicDocumentUpload(props: MosaicDocumentUploadProps) {
   );
 
   if (props.mode === "buttons") {
+    const emptyAbove = props.emptyLabelPosition === "above";
+    const emptyLine = (
+      <p data-slot="document-upload-empty-label" className="text-sm text-muted-foreground">
+        {props.emptyLabel}
+      </p>
+    );
     return (
       <div
         ref={ref}
@@ -429,6 +454,7 @@ export function MosaicDocumentUpload(props: MosaicDocumentUploadProps) {
         data-mode="buttons"
         className={cn("flex flex-col gap-4", className)}
       >
+        {emptyAbove && files.length === 0 && emptyLine}
         <div data-slot="document-upload-buttons" className="flex flex-wrap gap-2">
           <input
             ref={captureInputRef}
@@ -445,7 +471,11 @@ export function MosaicDocumentUpload(props: MosaicDocumentUploadProps) {
             type="button"
             data-slot="document-upload-capture-button"
             onClick={() => captureInputRef.current?.click()}
-            className={documentUploadTriggerButtonVariants()}
+            className={
+              props.captureButtonVariant
+                ? documentUploadPillTriggerVariants(props.captureButtonVariant)
+                : documentUploadTriggerButtonVariants()
+            }
           >
             {props.captureButtonLabel}
           </button>
@@ -464,18 +494,16 @@ export function MosaicDocumentUpload(props: MosaicDocumentUploadProps) {
             type="button"
             data-slot="document-upload-choose-button"
             onClick={() => inputRef.current?.click()}
-            className={documentUploadTriggerButtonVariants()}
+            className={
+              props.chooseButtonVariant
+                ? documentUploadPillTriggerVariants(props.chooseButtonVariant)
+                : documentUploadTriggerButtonVariants()
+            }
           >
             {props.chooseButtonLabel}
           </button>
         </div>
-        {files.length === 0 ? (
-          <p data-slot="document-upload-empty-label" className="text-sm text-muted-foreground">
-            {props.emptyLabel}
-          </p>
-        ) : (
-          fileList
-        )}
+        {files.length === 0 ? !emptyAbove && emptyLine : fileList}
       </div>
     );
   }

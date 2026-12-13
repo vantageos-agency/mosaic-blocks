@@ -91,6 +91,73 @@ export interface MosaicAdaptiveModalProps {
    * language (e.g. `t('AdaptiveModal.aria.close')`). No default, no fallback.
    */
   closeAriaLabel: string;
+  /** Additional classes for the header (title row) on both layouts. */
+  headerClassName?: string;
+  /**
+   * Visible label of a text close button. When set, the close control is a text
+   * button named by this label instead of the icon button named by
+   * `closeAriaLabel`. The host owns the language. Omitted: the icon button.
+   */
+  closeLabel?: string;
+  /**
+   * Renders the close control on the phone (bottom-sheet) layout too, in the
+   * header next to the title. Omitted: the phone layout has no close control
+   * (the backdrop and Escape close it).
+   */
+  showCloseOnMobile?: boolean;
+}
+
+const CLOSE_ICON_BUTTON_CLASS =
+  "flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+const CLOSE_TEXT_BUTTON_CLASS =
+  "inline-flex min-h-8 items-center justify-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** The close control: a text button when `closeLabel` is set, otherwise the icon button. */
+function CloseControl({
+  onClose,
+  closeAriaLabel,
+  closeLabel,
+}: {
+  onClose: () => void;
+  closeAriaLabel: string;
+  closeLabel?: string;
+}) {
+  if (closeLabel !== undefined) {
+    return (
+      <button
+        type="button"
+        data-slot="adaptive-modal-close"
+        onClick={onClose}
+        className={CLOSE_TEXT_BUTTON_CLASS}
+      >
+        {closeLabel}
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label={closeAriaLabel}
+      className={CLOSE_ICON_BUTTON_CLASS}
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+  );
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -118,6 +185,9 @@ export function MosaicAdaptiveModal({
   className,
   description,
   closeAriaLabel,
+  headerClassName,
+  closeLabel,
+  showCloseOnMobile,
 }: MosaicAdaptiveModalProps) {
   const { isMobile } = useDevice();
   // The dialog element is state, not a ref: popups below read it from context
@@ -206,16 +276,41 @@ export function MosaicAdaptiveModal({
             <div className="h-1.5 w-10 rounded-full bg-muted-foreground/30" aria-hidden="true" />
           </div>
           {/* Header */}
-          <div className="px-4 pb-3 pt-1 shrink-0 border-b border-border">
-            <h2 id={titleId} className="text-base font-semibold text-foreground">
-              {title}
-            </h2>
-            {description && (
-              <p id={descId} className="text-sm text-muted-foreground mt-0.5">
-                {description}
-              </p>
-            )}
-          </div>
+          {showCloseOnMobile ? (
+            <div
+              className={cn(
+                "flex items-start justify-between gap-3 px-4 pb-3 pt-1 shrink-0 border-b border-border",
+                headerClassName,
+              )}
+            >
+              <div className="min-w-0">
+                <h2 id={titleId} className="text-base font-semibold text-foreground">
+                  {title}
+                </h2>
+                {description && (
+                  <p id={descId} className="text-sm text-muted-foreground mt-0.5">
+                    {description}
+                  </p>
+                )}
+              </div>
+              <CloseControl
+                onClose={onClose}
+                closeAriaLabel={closeAriaLabel}
+                closeLabel={closeLabel}
+              />
+            </div>
+          ) : (
+            <div className={cn("px-4 pb-3 pt-1 shrink-0 border-b border-border", headerClassName)}>
+              <h2 id={titleId} className="text-base font-semibold text-foreground">
+                {title}
+              </h2>
+              {description && (
+                <p id={descId} className="text-sm text-muted-foreground mt-0.5">
+                  {description}
+                </p>
+              )}
+            </div>
+          )}
           {/* Body */}
           <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 pt-3">{children}</div>
         </div>
@@ -246,7 +341,12 @@ export function MosaicAdaptiveModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
+        <div
+          className={cn(
+            "flex items-center justify-between px-6 py-4 border-b border-border shrink-0",
+            headerClassName,
+          )}
+        >
           <div>
             <h2 id={titleId} className="text-lg font-semibold text-foreground">
               {title}
@@ -257,27 +357,7 @@ export function MosaicAdaptiveModal({
               </p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={closeAriaLabel}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+          <CloseControl onClose={onClose} closeAriaLabel={closeAriaLabel} closeLabel={closeLabel} />
         </div>
         {/* Body */}
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">{children}</div>
