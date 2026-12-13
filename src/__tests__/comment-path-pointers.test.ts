@@ -23,6 +23,8 @@
  *      code, a block comment alone, trailing after code or spanning lines with
  *      or without a `*` gutter, and JSDoc. String, template and regex literals
  *      and JSX text are not comments. A `#!` line 1 is read as a comment.
+ *    - snap: a Vitest snapshot file is a JavaScript module, read with the js
+ *      grammar above.
  *    - css: block comments, the only comment form of CSS (CSS Syntax 3,
  *      section 4.3.2); quoted strings are skipped.
  *    - sh: `#` at the start of a word (bash(1), COMMENTS), outside single
@@ -344,6 +346,9 @@ const COMMENT_GRAMMAR: Record<string, (file: string, src: string) => Range[]> = 
   mjs: tsComments,
   cjs: tsComments,
   jsx: tsComments,
+  // A Vitest snapshot file is a JavaScript module (a `//` header line, then
+  // `exports[...] = \`...\`;` statements): read with the JavaScript grammar.
+  snap: (file, src) => tsComments(`${file}.js`, src),
   css: cssComments,
   sh: (_file, src) => shellComments(src),
   yml: yamlComments,
