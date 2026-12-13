@@ -11,6 +11,7 @@
 
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import * as React from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
 
@@ -89,13 +90,14 @@ export function MosaicDeleteConfirmationDialog({
   cancelLabel,
   confirmLabel,
 }: MosaicDeleteConfirmationDialogProps) {
+  const portalContainer = usePortalContainer();
   React.useEffect(() => {
     injectStyles();
   }, []);
 
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
-      <AlertDialog.Portal>
+      <AlertDialog.Portal container={portalContainer}>
         <AlertDialog.Backdrop
           className={cn("mosaic-delete-overlay", "fixed inset-0 z-50 bg-black/50")}
         />

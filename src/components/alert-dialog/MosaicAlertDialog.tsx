@@ -36,6 +36,7 @@
 
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import type * as React from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 import { alertDialogContentVariants, alertDialogOverlayVariants } from "./alert-dialog-variants.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
@@ -61,7 +62,14 @@ MosaicAlertDialogTrigger.displayName = "MosaicAlertDialogTrigger";
 export function MosaicAlertDialogPortal(
   props: React.ComponentProps<typeof AlertDialogPrimitive.Portal>,
 ) {
-  return <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />;
+  const portalContainer = usePortalContainer();
+  return (
+    <AlertDialogPrimitive.Portal
+      data-slot="alert-dialog-portal"
+      container={portalContainer}
+      {...props}
+    />
+  );
 }
 MosaicAlertDialogPortal.displayName = "MosaicAlertDialogPortal";
 

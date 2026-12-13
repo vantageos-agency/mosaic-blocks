@@ -62,6 +62,7 @@
 import { Select } from "@base-ui/react/select";
 import { Switch } from "@base-ui/react/switch";
 import type * as React from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 import {
   toolToggleListRowVariants,
   toolToggleListSectionVariants,
@@ -154,6 +155,7 @@ export function MosaicToolToggleList({
   className,
   ref,
 }: MosaicToolToggleListProps) {
+  const portalContainer = usePortalContainer();
   const toolsById = new Map(tools.map((tool) => [tool.id, tool]));
   const approvalLabelById = new Map(approvalLevels.map((level) => [level.id, level.label]));
 
@@ -246,7 +248,7 @@ export function MosaicToolToggleList({
                     </Select.Icon>
                   </Select.Trigger>
 
-                  <Select.Portal>
+                  <Select.Portal container={portalContainer}>
                     <Select.Positioner sideOffset={4}>
                       <Select.Popup
                         data-slot="tool-toggle-list-approval-popup"

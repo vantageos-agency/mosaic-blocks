@@ -1612,6 +1612,19 @@
       ]
     },
     {
+      "name": "use-portal-container",
+      "type": "registry:hook",
+      "title": "usePortalContainer",
+      "description": "MosaicPortalContainerProvider / usePortalContainer — where a portal-rendered popup mounts.",
+      "dependencies": [],
+      "files": [
+        {
+          "path": "src/components/portal-container/MosaicPortalContainer.tsx",
+          "type": "registry:hook"
+        }
+      ]
+    },
+    {
       "name": "mosaic-preferences-panel",
       "type": "registry:ui",
       "title": "MosaicPreferencesPanel",

@@ -310,6 +310,15 @@ export type { MosaicAdaptiveGridProps } from "./components/adaptive-grid/MosaicA
 // AdaptiveModal (PC-03)
 export { MosaicAdaptiveModal } from "./components/adaptive-modal/MosaicAdaptiveModal.js";
 export type { MosaicAdaptiveModalProps } from "./components/adaptive-modal/MosaicAdaptiveModal.js";
+export {
+  MosaicPortalContainerContext,
+  MosaicPortalContainerProvider,
+  usePortalContainer,
+} from "./components/portal-container/MosaicPortalContainer.js";
+export type {
+  MosaicPortalContainer,
+  MosaicPortalContainerProviderProps,
+} from "./components/portal-container/MosaicPortalContainer.js";
 
 // AdaptiveNavigation (PC-04)
 export { MosaicAdaptiveNavigation } from "./components/adaptive-navigation/MosaicAdaptiveNavigation.js";

@@ -31,6 +31,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import * as React from "react";
+import { usePortalContainer } from "../portal-container/MosaicPortalContainer.js";
 import { drawerBackdropVariants, drawerPopupVariants } from "./drawer-variants.js";
 
 // ── Utility ──────────────────────────────────────────────────────────────────
@@ -85,11 +86,12 @@ export function MosaicDrawer({
   side = "right",
   className,
 }: MosaicDrawerProps) {
+  const portalContainer = usePortalContainer();
   const titleId = React.useId();
 
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => onOpenChange(nextOpen)} modal>
-      <Dialog.Portal>
+      <Dialog.Portal container={portalContainer}>
         <Dialog.Backdrop data-slot="drawer-backdrop" className={drawerBackdropVariants()} />
         <Dialog.Popup
           data-slot="drawer"
