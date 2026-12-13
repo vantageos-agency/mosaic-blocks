@@ -363,6 +363,7 @@ export const MOSAIC_TEXT_PROPS = [
   "toggleLabel",
   "toolNameLabel",
   "toolbarHeading",
+  "totalLabel",
   "trigger",
   "triggerAriaLabel",
   "typeBadgeLabel",

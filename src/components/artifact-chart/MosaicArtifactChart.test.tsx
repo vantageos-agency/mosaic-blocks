@@ -142,12 +142,15 @@ type StubProps = { children?: React.ReactNode } & Record<string, unknown>;
 
 /** Recharts stand-in recording the props each primitive receives. */
 function rechartsStub(calls: Record<string, StubProps[]>): MosaicArtifactChartRecharts {
+  const log = (name: string, p: StubProps) => {
+    calls[name] = [...(calls[name] ?? []), p];
+  };
   const record = (name: string) => (p: StubProps) => {
-    (calls[name] ??= []).push(p);
+    log(name, p);
     return null;
   };
   const pass = (name: string) => (p: StubProps) => {
-    (calls[name] ??= []).push(p);
+    log(name, p);
     return <div data-testid={name}>{p.children}</div>;
   };
   return {
@@ -176,10 +179,9 @@ describe("MosaicArtifactChart — D1 horizontal stacked layout", () => {
   it("renders one row per category, labelled with the category value", () => {
     render(<MosaicArtifactChart data={volumeData} labels={labels} recharts={Recharts} />);
     expect(rows()).toHaveLength(2);
-    expect(rows().map((r) => r.querySelector("[data-slot='artifact-chart-row-label']")?.textContent)).toEqual([
-      "M1",
-      "M2",
-    ]);
+    expect(
+      rows().map((r) => r.querySelector("[data-slot='artifact-chart-row-label']")?.textContent),
+    ).toEqual(["M1", "M2"]);
   });
 
   it("draws one segment per non-zero series value, in series order, grown by its value", () => {
@@ -217,7 +219,11 @@ describe("MosaicArtifactChart — D1 horizontal stacked layout", () => {
       />,
     );
     const m2 = rows()[1] as HTMLElement;
-    expect(segmentsOf(m2).map((s) => s.style.backgroundColor)).toEqual(["var(--a)", "var(--b)", "var(--a)"]);
+    expect(segmentsOf(m2).map((s) => s.style.backgroundColor)).toEqual([
+      "var(--a)",
+      "var(--b)",
+      "var(--a)",
+    ]);
   });
 
   it("renders without the optional recharts peer (the layout needs no charting library)", () => {
@@ -263,7 +269,9 @@ describe("MosaicArtifactChart — D1 horizontal stacked layout", () => {
 
 describe("MosaicArtifactChart — D2 row totals", () => {
   const totals = () =>
-    [...document.querySelectorAll("[data-slot='artifact-chart-row-total']")].map((t) => t.textContent);
+    [...document.querySelectorAll("[data-slot='artifact-chart-row-total']")].map(
+      (t) => t.textContent,
+    );
 
   it("config.totals shows each row's total at the end of the row", () => {
     render(
@@ -303,10 +311,14 @@ describe("MosaicArtifactChart — D3 dot legend and hidden header", () => {
     );
     const legend = document.querySelector<HTMLElement>("[data-slot='artifact-chart-legend']");
     expect(legend).toBeTruthy();
-    const items = [...(legend as HTMLElement).querySelectorAll("[data-slot='artifact-chart-legend-item']")];
+    const items = [
+      ...(legend as HTMLElement).querySelectorAll("[data-slot='artifact-chart-legend-item']"),
+    ];
     expect(items.map((i) => i.textContent)).toEqual(["Sales", "Syndic", "Management"]);
     const dots = [
-      ...(legend as HTMLElement).querySelectorAll<HTMLElement>("[data-slot='artifact-chart-legend-dot']"),
+      ...(legend as HTMLElement).querySelectorAll<HTMLElement>(
+        "[data-slot='artifact-chart-legend-dot']",
+      ),
     ];
     expect(dots.map((d) => d.style.backgroundColor)).toEqual([
       "var(--color-chart-1)",
@@ -315,7 +327,9 @@ describe("MosaicArtifactChart — D3 dot legend and hidden header", () => {
     ]);
     // Above the rows: the legend precedes the first row in document order.
     const firstRow = rows()[0] as HTMLElement;
-    expect(legend?.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      legend?.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("no legend unless asked", () => {
@@ -343,7 +357,12 @@ describe("MosaicArtifactChart — D4 usable height without a fixed-height parent
   it("height gives the chart area a definite pixel height, so ResponsiveContainer's 100% resolves", () => {
     const calls: Record<string, StubProps[]> = {};
     render(
-      <MosaicArtifactChart data={barData} labels={labels} recharts={rechartsStub(calls)} height={320} />,
+      <MosaicArtifactChart
+        data={barData}
+        labels={labels}
+        recharts={rechartsStub(calls)}
+        height={320}
+      />,
     );
     const area = screen.getByTestId("ResponsiveContainer").parentElement as HTMLElement;
     expect(area.style.height).toBe("320px");

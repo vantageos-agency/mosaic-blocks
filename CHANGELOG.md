@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — `MosaicArtifactChart` horizontal stacked bars, row totals, dot legend, hidden header, sizing prop (unreleased)
+
+- **`MosaicArtifactChart`**: `config.layout: "horizontal"` (bar charts) draws one row per category with the category value at the left; `config.stacked` stacks the series of a category into one bar of segments sized by value against the largest row total (on the default vertical bar chart it gives every `Bar` one shared `stackId`); `config.totals` shows each row's total at the end of the row, formatted by the optional `labels.totalLabel`; `config.legend` in that layout is a dot legend above the rows. The horizontal layout is content-sized and renders without the `recharts` peer. `hideHeader` hides the title and both badges. `height` (pixels) gives the chart area a definite height so the bar/line/pie charts are not empty inside a parent with no fixed height. Every option is opt-in: the default markup is pinned by two snapshots recorded on main 9b41e27.
+- **`MOSAIC_TEXT_PROPS`** lists `totalLabel`.
+
 ### Added — `MosaicDocumentUpload` two-button trigger: take a photo / choose a file (unreleased)
 
 - **`MosaicDocumentUpload`**: optional `mode="buttons"` replaces the drop zone with a camera-capture button (`<input accept="image/*" capture>`, rear camera unless `capture="user"`) and a choose-a-file button (honours `accept` and `multiple`), plus an empty-state line while `files` is empty. In that mode `captureButtonLabel`, `chooseButtonLabel` and `emptyLabel` are required and the drop-zone labels are not. Without `mode`, behaviour and required props are unchanged. New exported types: `MosaicDocumentUploadBaseProps`, `MosaicDocumentUploadDropZoneProps`, `MosaicDocumentUploadButtonsProps`.
