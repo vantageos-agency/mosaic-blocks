@@ -725,6 +725,9 @@ export type {
 export { MosaicDocumentUpload } from "./components/document-upload/MosaicDocumentUpload.js";
 export type {
   MosaicDocumentUploadProps,
+  MosaicDocumentUploadBaseProps,
+  MosaicDocumentUploadDropZoneProps,
+  MosaicDocumentUploadButtonsProps,
   MosaicDocumentUploadFile,
   MosaicDocumentUploadFileStatus,
 } from "./components/document-upload/MosaicDocumentUpload.js";
