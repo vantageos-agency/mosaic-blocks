@@ -328,7 +328,7 @@ describe("MosaicArtifactChart — D3 dot legend and hidden header", () => {
     // Above the rows: the legend precedes the first row in document order.
     const firstRow = rows()[0] as HTMLElement;
     expect(
-      legend?.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING,
+      (legend as HTMLElement).compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
