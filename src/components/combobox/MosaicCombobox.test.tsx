@@ -7,7 +7,7 @@
  * Built on @base-ui/react/combobox (native in @base-ui/react@1.5.0).
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -417,8 +417,15 @@ describe("MosaicCombobox", () => {
         expect(status.closest("[data-slot='combobox-status']")).toBeTruthy();
         // Inside the open popup: under the Positioner (which carries data-side).
         expect(status.closest("[data-side]")).toBeTruthy();
-        expect(screen.queryByText("No results found.")).toBeFalsy();
       });
+      // The popup is open and settled: the point where the empty message WOULD have mounted
+      // had the status not replaced it. Only now is its absence meaningful.
+      await waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("true"));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(screen.getByText("Searching the directory…")).toBeTruthy();
+      expect(screen.queryByText("No results found.")).toBeFalsy();
     });
 
     it("selects with ArrowDown + Enter in host-filtered mode", async () => {
@@ -457,6 +464,7 @@ describe("MosaicCombobox", () => {
       expect(onValueChange.mock.calls[0][0]).toBe("vue");
     });
   });
+
   describe("selected label in the input", () => {
     it("shows the picked item's label, not its raw value, after a click pick", async () => {
       const user = userEvent.setup();
@@ -531,6 +539,45 @@ describe("MosaicCombobox", () => {
         />,
       );
       expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("copro:C001");
+    });
+  });
+
+  // ── several keystrokes with an unchanged list, then ArrowDown ──
+
+  describe("multi-keystroke keyboard navigation", () => {
+    const AL_ITEMS = [
+      { value: "alpha", label: "Alpha" },
+      { value: "alpine", label: "Alpine" },
+    ];
+
+    it.each([
+      ["default mode", false],
+      ["host-filtered mode", true],
+    ] as const)("%s: type 'al', ArrowDown, Enter selects the second item", async (_mode, hostFiltered) => {
+      const user = userEvent.setup();
+      const onValueChange = vi.fn();
+      render(
+        <MosaicCombobox
+          items={AL_ITEMS}
+          hostFiltered={hostFiltered}
+          placeholder="Search…"
+          emptyMessage="No results found."
+          onValueChange={onValueChange}
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "al");
+      // "a" and "al" both match Alpha and Alpine: the list is identical across the keystrokes.
+      await waitFor(() => {
+        expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Alpha", "Alpine"]);
+      });
+      await waitFor(() => expectActiveOption(input, "Alpha"));
+      await user.keyboard("{ArrowDown}");
+      await waitFor(() => expectActiveOption(input, "Alpine"));
+      await user.keyboard("{Enter}");
+      expect(onValueChange).toHaveBeenCalled();
+      expect(onValueChange.mock.calls[0][0]).toBe("alpine");
     });
   });
 });
