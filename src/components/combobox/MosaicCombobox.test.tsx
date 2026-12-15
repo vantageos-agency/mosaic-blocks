@@ -352,4 +352,97 @@ describe("MosaicCombobox", () => {
       Reflect.deleteProperty(html, "clientHeight");
     }
   });
+  // ── Host-filtered mode: the host searches a server as the user types ─────
+
+  describe("host-filtered mode", () => {
+    it("calls onInputValueChange with the typed text, as a single string argument", async () => {
+      const user = userEvent.setup();
+      const onInputValueChange = vi.fn();
+      render(
+        <MosaicCombobox
+          items={ITEMS}
+          placeholder="Search…"
+          emptyMessage="No results found."
+          onInputValueChange={onInputValueChange}
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "Re");
+      expect(onInputValueChange).toHaveBeenLastCalledWith("Re");
+      // The host receives the text alone, never base-ui's event details.
+      for (const call of onInputValueChange.mock.calls) expect(call).toHaveLength(1);
+    });
+
+    it("shows every host item, including those not containing the typed text", async () => {
+      const user = userEvent.setup();
+      render(
+        <MosaicCombobox
+          items={ITEMS}
+          hostFiltered
+          placeholder="Search…"
+          emptyMessage="No results found."
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "zzz");
+      await waitFor(() => {
+        expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+          "React",
+          "Vue",
+          "Svelte",
+          "Angular",
+        ]);
+      });
+      expect(screen.queryByText("No results found.")).toBeFalsy();
+    });
+
+    it("renders the host-supplied statusMessage inside the open popup, in place of the empty message", async () => {
+      const user = userEvent.setup();
+      render(
+        <MosaicCombobox
+          items={[]}
+          hostFiltered
+          placeholder="Search…"
+          emptyMessage="No results found."
+          statusMessage="Searching the directory…"
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "a");
+      await waitFor(() => {
+        const status = screen.getByText("Searching the directory…");
+        expect(status.closest("[data-slot='combobox-status']")).toBeTruthy();
+        // Inside the open popup: under the Positioner (which carries data-side).
+        expect(status.closest("[data-side]")).toBeTruthy();
+        expect(screen.queryByText("No results found.")).toBeFalsy();
+      });
+    });
+
+    it("selects with ArrowDown + Enter in host-filtered mode", async () => {
+      const user = userEvent.setup();
+      const onValueChange = vi.fn();
+      render(
+        <MosaicCombobox
+          items={ITEMS}
+          hostFiltered
+          placeholder="Search…"
+          emptyMessage="No results found."
+          onValueChange={onValueChange}
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "zz");
+      // autoHighlight puts the first host item active; ArrowDown moves to the second.
+      await waitFor(() => expectActiveOption(input, "React"));
+      await user.keyboard("{ArrowDown}");
+      await waitFor(() => expectActiveOption(input, "Vue"));
+      await user.keyboard("{Enter}");
+      expect(onValueChange).toHaveBeenCalled();
+      expect(onValueChange.mock.calls[0][0]).toBe("vue");
+    });
+  });
 });
