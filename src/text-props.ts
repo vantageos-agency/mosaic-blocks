@@ -313,6 +313,7 @@ export const MOSAIC_TEXT_PROPS = [
   "securitySubheading",
   "selectAllModulesLabel",
   "selectAriaLabel",
+  "selectedLabel",
   "selectLabel",
   "selectModuleAriaLabel",
   "sendButtonAriaLabel",

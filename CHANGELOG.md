@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — `MosaicCombobox` shows the selected item's label in the input, not its raw value (unreleased)
+
+- **`MosaicCombobox`**: after a pick, and for a controlled `value` passed in (editing a saved record), the input showed the raw value (`copro:C001`) because the root was given no way to turn a value into a label. It now shows the matching item's label, in default and `hostFiltered` mode. New optional `selectedLabel` supplies the label of the selected value when it is not among the current `items` (a host searching a server replaces `items` as the user types). Resolution order: matching item, `selectedLabel`, the label last seen for that value, then the raw value (the previous behaviour, now only a last resort). Without a selection, or with every value found in `items`, nothing changes.
+- **`MOSAIC_TEXT_PROPS`** lists `selectedLabel`.
+
 ### Added — `MosaicCombobox` host-filtered mode: the host searches a server as the user types (unreleased)
 
 - **`MosaicCombobox`**: `onInputValueChange(text)` fires whenever the input text changes, with the text alone. `hostFiltered` lists `items` exactly as given, with no internal "contains" filtering, so results the host already searched are never filtered twice; arrow keys, Enter and click still select. `statusMessage` (a node, no default text) renders host-supplied status such as loading or "directory unavailable" above the list inside the popup, in a `Combobox.Status` polite live region (`data-slot="combobox-status"`); while it holds content it replaces the empty message. With none of these props set, the rendered output is unchanged.

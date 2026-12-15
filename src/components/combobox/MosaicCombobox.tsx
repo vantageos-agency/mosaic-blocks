@@ -21,6 +21,15 @@
  *     Pass null rather than omitting it to keep the live region mounted.
  * With none of these props set, the rendered output is unchanged.
  *
+ * Selected label: the input shows the selected item's label, never its raw value.
+ *   - selectedLabel: host-supplied label for the selected value, used when that
+ *     value is not found in the current `items` (a host searching a server
+ *     replaces `items` as the user types; when editing a saved record the list
+ *     may not contain it yet). Resolution order for the selected value: the
+ *     matching item's label, then `selectedLabel`, then the label last seen for
+ *     that value in a previous `items`, then the raw value (the final fallback).
+ *     It is host-supplied UI text, so the host owns its language.
+ *
  * data-slot="combobox" on the wrapper div.
  * Styling: Tailwind v4 semantic tokens only.
  */
@@ -110,6 +119,15 @@ export interface MosaicComboboxProps {
    * region mounted between states.
    */
   statusMessage?: React.ReactNode;
+  /**
+   * Label of the selected value, shown in the input when that value is not
+   * found in the current `items` (a host searching a server replaces `items`
+   * as the user types, and when editing a saved record the list may not hold
+   * the saved value). The matching item's label wins when there is one.
+   * Without a match and without this prop, the input falls back to the label
+   * last seen for the value, then to the raw value. Host-supplied UI text.
+   */
+  selectedLabel?: string;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -146,9 +164,37 @@ export function MosaicCombobox({
   onInputValueChange,
   hostFiltered = false,
   statusMessage,
+  selectedLabel,
 }: MosaicComboboxProps) {
   const portalContainer = usePortalContainer();
   const [inputValue, setInputValue] = React.useState("");
+
+  // The selected value, controlled or not, so `selectedLabel` is applied to it only.
+  const [internalValue, setInternalValue] = React.useState<string | null>(defaultValue ?? null);
+  const currentValue = value !== undefined ? value : internalValue;
+
+  // Labels seen so far, by value: a pick made from one `items` list keeps its label
+  // after the host replaces `items` with a list that no longer contains it.
+  const seenLabels = React.useRef(new Map<string, string>());
+  for (const item of items) seenLabels.current.set(item.value, item.label);
+
+  const itemToStringLabel = React.useCallback(
+    (itemValue: string): string => {
+      const match = items.find((item) => item.value === itemValue);
+      if (match) return match.label;
+      if (selectedLabel !== undefined && itemValue === currentValue) return selectedLabel;
+      return seenLabels.current.get(itemValue) ?? itemValue;
+    },
+    [items, selectedLabel, currentValue],
+  );
+
+  const handleValueChange = React.useCallback(
+    (next: string | null) => {
+      setInternalValue(next);
+      onValueChange?.(next);
+    },
+    [onValueChange],
+  );
 
   const filter = Combobox.useFilter({ sensitivity: "base" });
 
@@ -174,7 +220,8 @@ export function MosaicCombobox({
   return (
     <Combobox.Root
       value={value}
-      onValueChange={onValueChange}
+      onValueChange={handleValueChange}
+      itemToStringLabel={itemToStringLabel}
       defaultValue={defaultValue}
       disabled={disabled}
       name={name}
