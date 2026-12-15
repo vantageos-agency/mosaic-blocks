@@ -435,7 +435,19 @@ describe("MosaicCombobox", () => {
       );
       const input = screen.getByRole("combobox");
       await user.click(input);
-      await user.type(input, "zz");
+      // Same drive as "navigates items with ArrowDown / ArrowUp keys": ONE keystroke, then
+      // wait for the autoHighlight. "z" matches no label, so only host-filtered mode can
+      // list the four items. Several keystrokes before the arrow key are a different
+      // drive from the one this suite proves, and are not what this case measures.
+      await user.type(input, "z");
+      await waitFor(() => {
+        expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+          "React",
+          "Vue",
+          "Svelte",
+          "Angular",
+        ]);
+      });
       // autoHighlight puts the first host item active; ArrowDown moves to the second.
       await waitFor(() => expectActiveOption(input, "React"));
       await user.keyboard("{ArrowDown}");
