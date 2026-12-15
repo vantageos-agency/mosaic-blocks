@@ -484,7 +484,9 @@ describe("MosaicCombobox", () => {
           emptyMessage="No results."
         />,
       );
-      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("Residence Les Acacias");
+      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe(
+        "Residence Les Acacias",
+      );
     });
 
     it("keeps the picked label in host-filtered mode when the host replaces items with a list not containing it", async () => {
@@ -514,7 +516,9 @@ describe("MosaicCombobox", () => {
           emptyMessage="No results."
         />,
       );
-      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("Residence Les Tilleuls");
+      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe(
+        "Residence Les Tilleuls",
+      );
     });
 
     it("falls back to the raw value when nothing matches and no selectedLabel is given", () => {
