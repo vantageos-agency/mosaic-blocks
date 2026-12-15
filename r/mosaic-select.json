@@ -8,7 +8,7 @@
     "tailwind-merge"
   ],
   "registryDependencies": [
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.49-alpha/r/use-portal-container.json"
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.50-alpha/r/use-portal-container.json"
   ],
   "files": [
     {
