@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — `MosaicCombobox` host-filtered mode: the host searches a server as the user types (unreleased)
+
+- **`MosaicCombobox`**: `onInputValueChange(text)` fires whenever the input text changes, with the text alone. `hostFiltered` lists `items` exactly as given, with no internal "contains" filtering, so results the host already searched are never filtered twice; arrow keys, Enter and click still select. `statusMessage` (a node, no default text) renders host-supplied status such as loading or "directory unavailable" above the list inside the popup, in a `Combobox.Status` polite live region (`data-slot="combobox-status"`); while it holds content it replaces the empty message. With none of these props set, the rendered output is unchanged.
+- **`MOSAIC_TEXT_PROPS`** lists `statusMessage`.
+
 ### Added — keys parity: opt-in extensions of six blocks, default renders unchanged (unreleased)
 
 - **`MosaicStatsGrid`**: `variant="cards"` renders rounded tiles; `StatItem.accent` (a CSS colour value or `true` for the `--mosaic-stats-grid-accent` theme token) draws a coloured corner on a tile.

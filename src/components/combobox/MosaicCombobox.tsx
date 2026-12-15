@@ -8,6 +8,19 @@
  * Props: items[], value, onValueChange, placeholder.
  * Filtering: built-in useFilter from @base-ui/react/combobox with "contains" strategy.
  *
+ * Host-filtered mode (opt-in, for a server search as the user types):
+ *   - onInputValueChange(text): fires whenever the input text changes, with the
+ *     text alone (typing, clearing, or a selection filling the input).
+ *   - hostFiltered: the popup lists `items` exactly as given, with no internal
+ *     "contains" filtering, so results the host already searched are never
+ *     filtered twice. Keyboard navigation and selection are unchanged.
+ *   - statusMessage: host-supplied node (loading, "directory unavailable") shown
+ *     above the list inside the popup, in a Combobox.Status live region
+ *     (data-slot="combobox-status"). No default text: the host owns the language.
+ *     While it holds content (not null/false/""), it replaces the empty message.
+ *     Pass null rather than omitting it to keep the live region mounted.
+ * With none of these props set, the rendered output is unchanged.
+ *
  * data-slot="combobox" on the wrapper div.
  * Styling: Tailwind v4 semantic tokens only.
  */
@@ -78,6 +91,25 @@ export interface MosaicComboboxProps {
    * @default 5
    */
   collisionPadding?: PositionerCollisionPadding;
+  /**
+   * Fires whenever the input text changes (typing, clearing, or a selection
+   * filling the input), with the text alone. Use it to search a server.
+   */
+  onInputValueChange?: (text: string) => void;
+  /**
+   * When true, the popup lists `items` exactly as given: no internal "contains"
+   * filtering, so results the host already filtered are never filtered twice.
+   * @default false
+   */
+  hostFiltered?: boolean;
+  /**
+   * Host-supplied status (loading, "directory unavailable") rendered above the
+   * list inside the popup, in a polite live region. No default text — the host
+   * owns the language. While it holds content (not null/false/""), it replaces
+   * the empty message. Pass `null` rather than omitting it to keep the live
+   * region mounted between states.
+   */
+  statusMessage?: React.ReactNode;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -111,6 +143,9 @@ export function MosaicCombobox({
   align,
   collisionBoundary,
   collisionPadding,
+  onInputValueChange,
+  hostFiltered = false,
+  statusMessage,
 }: MosaicComboboxProps) {
   const portalContainer = usePortalContainer();
   const [inputValue, setInputValue] = React.useState("");
@@ -118,9 +153,23 @@ export function MosaicCombobox({
   const filter = Combobox.useFilter({ sensitivity: "base" });
 
   const filteredItems = React.useMemo(() => {
-    if (!inputValue) return items;
+    if (hostFiltered || !inputValue) return items;
     return items.filter((item) => filter.contains(item.label, inputValue));
-  }, [items, inputValue, filter]);
+  }, [items, inputValue, filter, hostFiltered]);
+
+  const handleInputValueChange = React.useCallback(
+    (text: string) => {
+      setInputValue(text);
+      onInputValueChange?.(text);
+    },
+    [onInputValueChange],
+  );
+
+  const hasStatusContent =
+    statusMessage !== undefined &&
+    statusMessage !== null &&
+    statusMessage !== false &&
+    statusMessage !== "";
 
   return (
     <Combobox.Root
@@ -129,7 +178,7 @@ export function MosaicCombobox({
       defaultValue={defaultValue}
       disabled={disabled}
       name={name}
-      onInputValueChange={setInputValue}
+      onInputValueChange={handleInputValueChange}
       autoHighlight
     >
       <div data-slot="combobox" className={cn("relative w-full", className)}>
@@ -163,29 +212,37 @@ export function MosaicCombobox({
                 "data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
               )}
             >
+              {statusMessage !== undefined && (
+                <Combobox.Status
+                  data-slot="combobox-status"
+                  className="px-2 py-1.5 text-sm text-muted-foreground"
+                >
+                  {statusMessage}
+                </Combobox.Status>
+              )}
               <Combobox.List>
-                {filteredItems.length === 0 ? (
-                  <Combobox.Empty className="py-2 text-center text-sm text-muted-foreground">
-                    {emptyMessage}
-                  </Combobox.Empty>
-                ) : (
-                  filteredItems.map((item) => (
-                    <Combobox.Item
-                      key={item.value}
-                      value={item.value}
-                      disabled={item.disabled}
-                      className={cn(
-                        "relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5",
-                        "text-sm text-popover-foreground outline-none",
-                        "data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
-                        "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
-                        "data-[selected]:font-medium",
-                      )}
-                    >
-                      {item.label}
-                    </Combobox.Item>
-                  ))
-                )}
+                {filteredItems.length === 0
+                  ? !hasStatusContent && (
+                      <Combobox.Empty className="py-2 text-center text-sm text-muted-foreground">
+                        {emptyMessage}
+                      </Combobox.Empty>
+                    )
+                  : filteredItems.map((item) => (
+                      <Combobox.Item
+                        key={item.value}
+                        value={item.value}
+                        disabled={item.disabled}
+                        className={cn(
+                          "relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5",
+                          "text-sm text-popover-foreground outline-none",
+                          "data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
+                          "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+                          "data-[selected]:font-medium",
+                        )}
+                      >
+                        {item.label}
+                      </Combobox.Item>
+                    ))}
               </Combobox.List>
             </Combobox.Popup>
           </Combobox.Positioner>

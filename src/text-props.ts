@@ -325,6 +325,7 @@ export const MOSAIC_TEXT_PROPS = [
   "slugPlaceholder",
   "slugRequiredMessage",
   "startLabel",
+  "statusMessage",
   "stepNavAriaLabel",
   "steps",
   "stopButtonAriaLabel",
