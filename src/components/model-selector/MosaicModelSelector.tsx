@@ -153,6 +153,18 @@ export function MosaicModelSelector({
     [models],
   );
 
+  // The input holds ONLY what the user typed as a filter. @base-ui/react >= 1.9
+  // also writes the selected item's string form into the input (on selection,
+  // on close and whenever the selected value changes); this block already
+  // renders the selected label itself, so those writes would put the raw model
+  // id into the input and hide the label. Only typing is accepted.
+  const handleInputValueChange = React.useCallback(
+    (nextInput: string, eventDetails: { reason: string }) => {
+      setInputValue(eventDetails.reason === "input-change" ? nextInput : "");
+    },
+    [],
+  );
+
   const handleValueChange = React.useCallback(
     (nextValue: unknown, eventDetails: unknown) => {
       if (typeof nextValue !== "string") return;
@@ -170,7 +182,8 @@ export function MosaicModelSelector({
       onValueChange={handleValueChange}
       disabled={disabled}
       name={name}
-      onInputValueChange={setInputValue}
+      inputValue={inputValue}
+      onInputValueChange={handleInputValueChange}
       autoHighlight
     >
       <div data-slot="model-selector" className={cn("relative w-full", className)}>

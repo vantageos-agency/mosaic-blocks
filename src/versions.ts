@@ -15,7 +15,7 @@ export const versions = {
   // ── Runtime / peer deps ─────────────────────────────────────────────────────
   react: "^19",
   "react-dom": "^19",
-  "@base-ui/react": "^1.5.0",
+  "@base-ui/react": "^1.9.0",
   "class-variance-authority": "^0.7.1",
 
   // ── Next.js sandbox ─────────────────────────────────────────────────────────
