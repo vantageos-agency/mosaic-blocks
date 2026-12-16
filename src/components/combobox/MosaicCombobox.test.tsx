@@ -588,32 +588,38 @@ describe("MosaicCombobox", () => {
     it.each([
       ["default mode", false],
       ["host-filtered mode", true],
-    ] as const)("%s: type 'al', ArrowDown, Enter selects the second item", async (_mode, hostFiltered) => {
-      const user = userEvent.setup();
-      const onValueChange = vi.fn();
-      render(
-        <MosaicCombobox
-          items={AL_ITEMS}
-          hostFiltered={hostFiltered}
-          placeholder="Search…"
-          emptyMessage="No results found."
-          onValueChange={onValueChange}
-        />,
-      );
-      const input = screen.getByRole("combobox");
-      await user.click(input);
-      await user.type(input, "al");
-      // "a" and "al" both match Alpha and Alpine: the list is identical across the keystrokes.
-      await waitFor(() => {
-        expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Alpha", "Alpine"]);
-      });
-      await waitFor(() => expectActiveOption(input, "Alpha"));
-      await user.keyboard("{ArrowDown}");
-      await waitFor(() => expectActiveOption(input, "Alpine"));
-      await user.keyboard("{Enter}");
-      expect(onValueChange).toHaveBeenCalled();
-      expect(onValueChange.mock.calls[0][0]).toBe("alpine");
-    });
+    ] as const)(
+      "%s: type 'al', ArrowDown, Enter selects the second item",
+      async (_mode, hostFiltered) => {
+        const user = userEvent.setup();
+        const onValueChange = vi.fn();
+        render(
+          <MosaicCombobox
+            items={AL_ITEMS}
+            hostFiltered={hostFiltered}
+            placeholder="Search…"
+            emptyMessage="No results found."
+            onValueChange={onValueChange}
+          />,
+        );
+        const input = screen.getByRole("combobox");
+        await user.click(input);
+        await user.type(input, "al");
+        // "a" and "al" both match Alpha and Alpine: the list is identical across the keystrokes.
+        await waitFor(() => {
+          expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+            "Alpha",
+            "Alpine",
+          ]);
+        });
+        await waitFor(() => expectActiveOption(input, "Alpha"));
+        await user.keyboard("{ArrowDown}");
+        await waitFor(() => expectActiveOption(input, "Alpine"));
+        await user.keyboard("{Enter}");
+        expect(onValueChange).toHaveBeenCalled();
+        expect(onValueChange.mock.calls[0][0]).toBe("alpine");
+      },
+    );
   });
 
   describe("free-text mode", () => {
