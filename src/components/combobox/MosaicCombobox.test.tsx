@@ -643,7 +643,9 @@ describe("MosaicCombobox", () => {
       await user.click(input);
       await user.type(input, "Jean Martin");
       await user.tab();
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "elsewhere", hidden: true }));
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "elsewhere", hidden: true }),
+      );
       await waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 100));
