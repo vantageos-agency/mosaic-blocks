@@ -615,4 +615,197 @@ describe("MosaicCombobox", () => {
       expect(onValueChange.mock.calls[0][0]).toBe("alpine");
     });
   });
+
+  describe("free-text mode", () => {
+    it("keeps typed text that matches no item when the popup closes with Escape", async () => {
+      const user = userEvent.setup();
+      render(<MosaicCombobox freeText items={ITEMS} placeholder="Search…" emptyMessage="None." />);
+      const input = screen.getByRole("combobox") as HTMLInputElement;
+      await user.click(input);
+      await user.type(input, "Jean Martin");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(input.value).toBe("Jean Martin");
+    });
+
+    it("keeps typed text that matches no item when the input loses focus", async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <MosaicCombobox freeText items={ITEMS} placeholder="Search…" emptyMessage="None." />
+          <button type="button">elsewhere</button>
+        </>,
+      );
+      const input = screen.getByRole("combobox") as HTMLInputElement;
+      await user.click(input);
+      await user.type(input, "Jean Martin");
+      await user.click(screen.getByRole("button", { name: "elsewhere" }));
+      await waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(input.value).toBe("Jean Martin");
+    });
+
+    it("without freeText, typed text that matches no item is dropped when the popup closes", async () => {
+      const user = userEvent.setup();
+      render(<MosaicCombobox items={ITEMS} placeholder="Search…" emptyMessage="None." />);
+      const input = screen.getByRole("combobox") as HTMLInputElement;
+      await user.click(input);
+      await user.type(input, "Jean Martin");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(input.value).toBe(""));
+    });
+
+    it("renders a prefilled inputValue with no selected value", () => {
+      render(
+        <MosaicCombobox
+          freeText
+          items={ITEMS}
+          inputValue="Jean Martin"
+          placeholder="Search…"
+          emptyMessage="None."
+        />,
+      );
+      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("Jean Martin");
+    });
+
+    it("keeps a prefilled inputValue after the popup opens and closes without typing", async () => {
+      const user = userEvent.setup();
+      render(
+        <MosaicCombobox
+          freeText
+          items={ITEMS}
+          inputValue="Jean Martin"
+          placeholder="Search…"
+          emptyMessage="None."
+        />,
+      );
+      const input = screen.getByRole("combobox") as HTMLInputElement;
+      await user.click(input);
+      await user.keyboard("{Escape}");
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(input.value).toBe("Jean Martin");
+    });
+
+    it("picking an item sets the input to its label and reports its value", async () => {
+      const user = userEvent.setup();
+      const onValueChange = vi.fn();
+      render(
+        <MosaicCombobox
+          freeText
+          items={ITEMS}
+          onValueChange={onValueChange}
+          placeholder="Search…"
+          emptyMessage="None."
+        />,
+      );
+      const input = screen.getByRole("combobox") as HTMLInputElement;
+      await user.click(input);
+      await user.type(input, "Vu");
+      await user.click(await screen.findByRole("option", { name: "Vue" }));
+      expect(onValueChange).toHaveBeenCalledWith("vue");
+      await waitFor(() => expect(input.value).toBe("Vue"));
+    });
+  });
+
+  describe("onInputValueChange reason", () => {
+    it("reports 'input' for each keystroke", async () => {
+      const user = userEvent.setup();
+      const onInputValueChange = vi.fn();
+      render(
+        <MosaicCombobox
+          items={ITEMS}
+          onInputValueChange={onInputValueChange}
+          placeholder="Search…"
+          emptyMessage="None."
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "Re");
+      expect(onInputValueChange.mock.calls).toEqual([
+        ["R", "input"],
+        ["Re", "input"],
+      ]);
+    });
+
+    it("reports 'pick' for the rewrite that follows a pick", async () => {
+      const user = userEvent.setup();
+      const onInputValueChange = vi.fn();
+      render(
+        <MosaicCombobox
+          items={ITEMS}
+          onInputValueChange={onInputValueChange}
+          placeholder="Search…"
+          emptyMessage="None."
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "Vu");
+      await user.click(await screen.findByRole("option", { name: "Vue" }));
+      await waitFor(() => expect(onInputValueChange).toHaveBeenLastCalledWith("Vue", "pick"));
+    });
+
+    it("reports 'clear' when closing the popup empties text that matched no item", async () => {
+      const user = userEvent.setup();
+      const onInputValueChange = vi.fn();
+      render(
+        <MosaicCombobox
+          items={ITEMS}
+          onInputValueChange={onInputValueChange}
+          placeholder="Search…"
+          emptyMessage="None."
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "zz");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(onInputValueChange).toHaveBeenLastCalledWith("", "clear"));
+    });
+
+    it("reports 'revert' when closing the popup restores the selected label", async () => {
+      const user = userEvent.setup();
+      const onInputValueChange = vi.fn();
+      render(
+        <MosaicCombobox
+          items={ITEMS}
+          value="react"
+          onInputValueChange={onInputValueChange}
+          placeholder="Search…"
+          emptyMessage="None."
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "zz");
+      onInputValueChange.mockClear();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(onInputValueChange).toHaveBeenLastCalledWith("React", "revert"));
+    });
+
+    it("keeps working with a handler that reads only the text", async () => {
+      const user = userEvent.setup();
+      const seen: string[] = [];
+      render(
+        <MosaicCombobox
+          items={ITEMS}
+          onInputValueChange={(text) => seen.push(text)}
+          placeholder="Search…"
+          emptyMessage="None."
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "Re");
+      expect(seen).toEqual(["R", "Re"]);
+    });
+  });
 });
