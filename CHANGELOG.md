@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Tests — `MosaicCombobox` selected-label rules pinned (unreleased)
+
+- Two tests pin rules that held without a test: a value found in `items` shows that item's label even when a different `selectedLabel` is passed, and a pick keeps its label after the host replaces `items` with a list that no longer contains it and passes no `selectedLabel` (the label cache). No behaviour change.
+
 ### Fixed — `MosaicCombobox` shows the selected item's label in the input, not its raw value (unreleased)
 
 - **`MosaicCombobox`**: after a pick, and for a controlled `value` passed in (editing a saved record), the input showed the raw value (`copro:C001`) because the root was given no way to turn a value into a label. It now shows the matching item's label, in default and `hostFiltered` mode. New optional `selectedLabel` supplies the label of the selected value when it is not among the current `items` (a host searching a server replaces `items` as the user types). Resolution order: matching item, `selectedLabel`, the label last seen for that value, then the raw value (the previous behaviour, now only a last resort). Without a selection, or with every value found in `items`, nothing changes.
