@@ -9,8 +9,8 @@
  * Filtering: built-in useFilter from @base-ui/react/combobox with "contains" strategy.
  *
  * Host-filtered mode (opt-in, for a server search as the user types):
- *   - onInputValueChange(text): fires whenever the input text changes, with the
- *     text alone (typing, clearing, or a selection filling the input).
+ *   - onInputValueChange(text, reason): fires whenever the input text changes, with
+ *     the text and why it changed ("input", "pick", "revert", "clear").
  *   - hostFiltered: the popup lists `items` exactly as given, with no internal
  *     "contains" filtering, so results the host already searched are never
  *     filtered twice. Keyboard navigation and selection are unchanged.
