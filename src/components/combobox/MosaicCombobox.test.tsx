@@ -355,7 +355,7 @@ describe("MosaicCombobox", () => {
   // ── Host-filtered mode: the host searches a server as the user types ─────
 
   describe("host-filtered mode", () => {
-    it("calls onInputValueChange with the typed text, as a single string argument", async () => {
+    it("calls onInputValueChange with the typed text first, then the reason", async () => {
       const user = userEvent.setup();
       const onInputValueChange = vi.fn();
       render(
@@ -369,9 +369,9 @@ describe("MosaicCombobox", () => {
       const input = screen.getByRole("combobox");
       await user.click(input);
       await user.type(input, "Re");
-      expect(onInputValueChange).toHaveBeenLastCalledWith("Re");
-      // The host receives the text alone, never base-ui's event details.
-      for (const call of onInputValueChange.mock.calls) expect(call).toHaveLength(1);
+      expect(onInputValueChange).toHaveBeenLastCalledWith("Re", "input");
+      // The host receives the text and the reason alone, never base-ui's event details.
+      for (const call of onInputValueChange.mock.calls) expect(call).toHaveLength(2);
     });
 
     it("shows every host item, including those not containing the typed text", async () => {
@@ -642,7 +642,8 @@ describe("MosaicCombobox", () => {
       const input = screen.getByRole("combobox") as HTMLInputElement;
       await user.click(input);
       await user.type(input, "Jean Martin");
-      await user.click(screen.getByRole("button", { name: "elsewhere" }));
+      await user.tab();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "elsewhere", hidden: true }));
       await waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 100));

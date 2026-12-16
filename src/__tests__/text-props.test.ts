@@ -181,6 +181,8 @@ const NON_TEXT: Record<string, string> = {
   image: "URL or path, not wording",
   initialOrgId: "identifier or key, not wording",
   inputClassName: "styling value (class, colour), not wording",
+  inputValue:
+    "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   instructionsValue:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   itemClassName: "styling value (class, colour), not wording",
