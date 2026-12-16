@@ -265,6 +265,7 @@ export type { MosaicSelectItem, MosaicSelectProps } from "./components/select/Mo
 // Combobox (@base-ui/react/combobox)
 export { MosaicCombobox } from "./components/combobox/MosaicCombobox.js";
 export type {
+  InputChangeReason,
   MosaicComboboxItem,
   MosaicComboboxProps,
 } from "./components/combobox/MosaicCombobox.js";

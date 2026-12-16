@@ -9,6 +9,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — `MosaicCombobox` free-text mode: a picked item or any typed text (unreleased)
+
+- **`MosaicCombobox`**: new opt-in `freeText`. Text the user typed that matches no item stays in the input when the popup closes (Escape, blur), instead of reverting to the selected label or going blank; picking an item still fills the input with its label and calls `onValueChange`. In this mode the block never rewrites the text on its own, so a host holding a selected `value` clears it when it receives an `"input"` change.
+- **`inputValue`** controls the input text, so a host can prefill a hand-typed value on edit with `value` undefined (honoured in every mode; the block reports changes through `onInputValueChange` and the host passes the text back).
+- **`onInputValueChange(text, reason)`** now receives a second argument, the exported closed union `InputChangeReason` = `"input" | "pick" | "revert" | "clear"`, so a host tells a keystroke from the block's own rewrite. Mapping from the `@base-ui/react` change-event reason: `input-change`/`input-paste` to `"input"`, `item-press` to `"pick"`, `input-clear`/`clear-press` to `"clear"`, `none` and any other to `"revert"`. One-argument handlers keep working; without `freeText` the behaviour is unchanged.
+- Tests: free-text and reason cases in `MosaicCombobox.test.tsx`.
+
 ### Tests — `MosaicCombobox` selected-label rules pinned (unreleased)
 
 - Two tests pin rules that held without a test: a value found in `items` shows that item's label even when a different `selectedLabel` is passed, and a pick keeps its label after the host replaces `items` with a list that no longer contains it and passes no `selectedLabel` (the label cache). No behaviour change.
