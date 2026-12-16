@@ -540,6 +540,41 @@ describe("MosaicCombobox", () => {
       );
       expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("copro:C001");
     });
+
+    it("shows the matching item's label over a different selectedLabel when the value is among items", () => {
+      render(
+        <MosaicCombobox
+          items={[
+            { value: "copro:C001", label: "Residence Les Tilleuls" },
+            { value: "copro:C002", label: "Residence Les Acacias" },
+          ]}
+          value="copro:C001"
+          selectedLabel="Stale host label"
+          placeholder="Search…"
+          emptyMessage="No results."
+        />,
+      );
+      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe(
+        "Residence Les Tilleuls",
+      );
+    });
+
+    it("keeps the picked label after a rerender with new items and no selectedLabel", async () => {
+      const user = userEvent.setup();
+      const first = [
+        { value: "copro:C001", label: "Residence Les Tilleuls" },
+        { value: "copro:C002", label: "Residence Les Acacias" },
+      ];
+      const second = [{ value: "copro:C009", label: "Residence Les Pins" }];
+      const props = { hostFiltered: true, placeholder: "Search…", emptyMessage: "No results." };
+      const { rerender } = render(<MosaicCombobox items={first} {...props} />);
+      const input = screen.getByRole("combobox") as HTMLInputElement;
+      await user.click(input);
+      await user.click(await screen.findByRole("option", { name: "Residence Les Acacias" }));
+      await waitFor(() => expect(input.value).toBe("Residence Les Acacias"));
+      rerender(<MosaicCombobox items={second} {...props} />);
+      await waitFor(() => expect(input.value).toBe("Residence Les Acacias"));
+    });
   });
 
   // ── several keystrokes with an unchanged list, then ArrowDown ──
