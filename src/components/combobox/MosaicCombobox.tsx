@@ -21,6 +21,11 @@
  *     Pass null rather than omitting it to keep the live region mounted.
  * With none of these props set, the rendered output is unchanged.
  *
+ * Free-text mode (opt-in, `freeText`): the host accepts either a picked item or any
+ * typed text. Text that matches no item stays in the input when the popup closes,
+ * `inputValue` prefills or controls the text, and `onInputValueChange(text, reason)`
+ * tells a keystroke from the block's own rewrites of the input.
+ *
  * Selected label: the input shows the selected item's label, never its raw value.
  *   - selectedLabel: host-supplied label for the selected value, used when that
  *     value is not found in the current `items` (a host searching a server
@@ -58,6 +63,34 @@ export interface MosaicComboboxItem {
   value: string;
   label: string;
   disabled?: boolean;
+}
+
+/**
+ * Why the input text changed, as the second argument of `onInputValueChange`.
+ * Derived from the `reason` of the `@base-ui/react` Combobox change event:
+ *
+ * | base-ui reason                     | InputChangeReason | Meaning                                              |
+ * | ---------------------------------- | ----------------- | ---------------------------------------------------- |
+ * | `input-change`, `input-paste`      | `"input"`         | the user typed or pasted                             |
+ * | `item-press`                       | `"pick"`          | the input was filled with the picked item's label    |
+ * | `input-clear`, `clear-press`       | `"clear"`         | the block emptied the input (text matched no pick)   |
+ * | `none` and any other reason        | `"revert"`        | the block restored the selected item's label         |
+ */
+export type InputChangeReason = "input" | "pick" | "revert" | "clear";
+
+function toInputChangeReason(baseUiReason: string): InputChangeReason {
+  switch (baseUiReason) {
+    case "input-change":
+    case "input-paste":
+      return "input";
+    case "item-press":
+      return "pick";
+    case "input-clear":
+    case "clear-press":
+      return "clear";
+    default:
+      return "revert";
+  }
 }
 
 export interface MosaicComboboxProps {
@@ -101,10 +134,30 @@ export interface MosaicComboboxProps {
    */
   collisionPadding?: PositionerCollisionPadding;
   /**
-   * Fires whenever the input text changes (typing, clearing, or a selection
-   * filling the input), with the text alone. Use it to search a server.
+   * Fires whenever the input text changes, with the text and the reason for the
+   * change (see {@link InputChangeReason} for the mapping from base-ui). Use it to
+   * search a server: act on `"input"`, ignore the block's own rewrites (`"pick"`,
+   * `"revert"`, `"clear"`). A handler that reads only the text keeps working.
    */
-  onInputValueChange?: (text: string) => void;
+  onInputValueChange?: (text: string, reason: InputChangeReason) => void;
+  /**
+   * Opt-in free-text mode: text the user typed that matches no item is kept in the
+   * input when the popup closes (no revert to the selected label, no blank), so the
+   * host can accept either a picked item or any typed text. Picking an item still
+   * sets the input to that item's label and calls `onValueChange` with its value.
+   * The block never rewrites the text on its own in this mode (no `"revert"` or
+   * `"clear"` rewrite), so a host that keeps a selected `value` clears it itself when
+   * it receives an `"input"` change.
+   * @default false
+   */
+  freeText?: boolean;
+  /**
+   * Controlled input text. Use it to prefill a hand-typed value (for example when
+   * editing a saved record, with `value` undefined). The block reports every change
+   * through `onInputValueChange`; the host stores it and passes it back. Without it the
+   * block owns the text, as before.
+   */
+  inputValue?: string;
   /**
    * When true, the popup lists `items` exactly as given: no internal "contains"
    * filtering, so results the host already filtered are never filtered twice.
@@ -162,12 +215,16 @@ export function MosaicCombobox({
   collisionBoundary,
   collisionPadding,
   onInputValueChange,
+  freeText = false,
+  inputValue: inputValueProp,
   hostFiltered = false,
   statusMessage,
   selectedLabel,
 }: MosaicComboboxProps) {
   const portalContainer = usePortalContainer();
-  const [inputValue, setInputValue] = React.useState("");
+  const [typedValue, setTypedValue] = React.useState("");
+  // Text used for the block's own filtering: the host's when it controls the input.
+  const inputValue = inputValueProp ?? typedValue;
 
   // The selected value, controlled or not, so `selectedLabel` is applied to it only.
   const [internalValue, setInternalValue] = React.useState<string | null>(defaultValue ?? null);
@@ -204,11 +261,19 @@ export function MosaicCombobox({
   }, [items, inputValue, filter, hostFiltered]);
 
   const handleInputValueChange = React.useCallback(
-    (text: string) => {
-      setInputValue(text);
-      onInputValueChange?.(text);
+    (text: string, details: Combobox.Root.ChangeEventDetails) => {
+      const reason = toInputChangeReason(details.reason);
+      // Free-text mode: the text belongs to the user and the host. The block's own
+      // rewrites (revert to the selected label, blank after a close) are cancelled
+      // before they reach the input and are not reported.
+      if (freeText && (reason === "revert" || reason === "clear")) {
+        details.cancel();
+        return;
+      }
+      setTypedValue(text);
+      onInputValueChange?.(text, reason);
     },
-    [onInputValueChange],
+    [freeText, onInputValueChange],
   );
 
   const hasStatusContent =
@@ -225,6 +290,7 @@ export function MosaicCombobox({
       defaultValue={defaultValue}
       disabled={disabled}
       name={name}
+      inputValue={inputValueProp}
       onInputValueChange={handleInputValueChange}
       autoHighlight
     >

@@ -584,7 +584,7 @@ silently reverted.
 | `MosaicField` | `@vantageos/mosaic-blocks` | Form field wrapper; also exports `MosaicFieldLabel`, `MosaicFieldControl`, `MosaicFieldDescription`, `MosaicFieldError` | No | No | `@base-ui/react` |
 | `MosaicSwitch` | `@vantageos/mosaic-blocks` | Accessible toggle switch via `@base-ui/react` | No | No | `@base-ui/react` |
 | `MosaicSelect` | `@vantageos/mosaic-blocks` | Accessible select dropdown via `@base-ui/react` | No | No | `@base-ui/react` |
-| `MosaicCombobox` | `@vantageos/mosaic-blocks` | Searchable combobox with keyboard navigation via `@base-ui/react` | No | No | `@base-ui/react` |
+| `MosaicCombobox` | `@vantageos/mosaic-blocks` | Searchable combobox with keyboard navigation via `@base-ui/react`; opt-in `freeText` mode (picked item or any typed text) | No | No | `@base-ui/react` |
 | `MosaicDropdownMenu` | `@vantageos/mosaic-blocks` | Accessible dropdown menu via `@base-ui/react` | No | No | `@base-ui/react` |
 
 ---
