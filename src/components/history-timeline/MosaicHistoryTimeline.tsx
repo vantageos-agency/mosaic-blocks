@@ -5,8 +5,8 @@
  * (no sorting), each with actor, label, optional description and a `<time>` formatted
  * with Intl.DateTimeFormat(locale). Mosaic has no locale provider: `locale` (BCP-47)
  * is a required prop. `timeZone` (IANA name) sets the zone the times are shown in;
- * without it they follow the machine's own zone. An `at` that cannot be parsed is shown as the raw value with no
- * `datetime` attribute rather than throwing.
+ * without it they follow the machine's own zone. An `at` that cannot be parsed is
+ * shown as the raw value with no `datetime` attribute rather than throwing.
  *
  * Pattern: MosaicDocumentUpload.tsx. No "use client" — prepend-use-client.mjs adds it
  * to dist. Design tokens only. Every user-facing string (heading, aria-label, empty
