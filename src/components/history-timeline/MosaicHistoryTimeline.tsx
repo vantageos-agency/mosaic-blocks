@@ -4,7 +4,8 @@
  * Presentational. Renders a semantic `<ol>` of events in the order the host gives
  * (no sorting), each with actor, label, optional description and a `<time>` formatted
  * with Intl.DateTimeFormat(locale). Mosaic has no locale provider: `locale` (BCP-47)
- * is a required prop. An `at` that cannot be parsed is shown as the raw value with no
+ * is a required prop. `timeZone` (IANA name) sets the zone the times are shown in;
+ * without it they follow the machine's own zone. An `at` that cannot be parsed is shown as the raw value with no
  * `datetime` attribute rather than throwing.
  *
  * Pattern: MosaicDocumentUpload.tsx. No "use client" — prepend-use-client.mjs adds it
@@ -50,6 +51,12 @@ export interface MosaicHistoryTimelineProps {
   events: MosaicHistoryTimelineEvent[];
   /** BCP-47 locale tag supplied by the host, e.g. `fr-FR`. Required, no default. */
   locale: string;
+  /**
+   * IANA time zone the times are shown in, e.g. `Europe/Paris`. Pass it when the
+   * times belong to a place (an office) rather than to the reader. Without it they
+   * follow the zone of the machine that renders. An unknown name throws a RangeError.
+   */
+  timeZone?: string;
   /** Visible heading. Required, no default. */
   heading: string;
   /** Accessible name of the list. Required, no default. */
@@ -68,6 +75,7 @@ export interface MosaicHistoryTimelineProps {
 export function MosaicHistoryTimeline({
   events,
   locale,
+  timeZone,
   heading,
   ariaLabel,
   emptyMessage,
@@ -75,7 +83,11 @@ export function MosaicHistoryTimeline({
   ref,
 }: MosaicHistoryTimelineProps) {
   const headingId = useId();
-  const formatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const formatter = new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  });
 
   return (
     <div ref={ref} data-slot="history-timeline" className={cn("flex flex-col gap-3", className)}>
