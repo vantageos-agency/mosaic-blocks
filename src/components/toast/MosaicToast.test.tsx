@@ -192,6 +192,30 @@ describe("MosaicToast", () => {
   });
 });
 
+describe("MosaicToast surface", () => {
+  // A toast floats over the page: a translucent surface lets the page's own text show through.
+  it.each(["success", "error", "info", "warning"] as const)(
+    "the '%s' toast sits on the opaque card surface",
+    (variant) => {
+      const { container } = render(
+        <MosaicToast variant={variant} title="T" dismissAriaLabel="Close" onDismiss={() => {}} />,
+      );
+      const root = container.querySelector("[data-slot='toast']");
+      const surfaces = [...(root?.classList ?? [])].filter((c) => c.startsWith("bg-"));
+      expect(surfaces).toEqual(["bg-card"]);
+    },
+  );
+
+  it("the warning title uses the amber step that reads on a light card", () => {
+    const { container } = render(
+      <MosaicToast variant="warning" title="T" dismissAriaLabel="Close" onDismiss={() => {}} />,
+    );
+    expect(container.querySelector("[data-slot='toast-title']")?.className).toContain(
+      "text-amber-700",
+    );
+  });
+});
+
 describe("MosaicToastProvider", () => {
   it("sets data-slot='toast-provider' on the root", () => {
     const { container } = render(
