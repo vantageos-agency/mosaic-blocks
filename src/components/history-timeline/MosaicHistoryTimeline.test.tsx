@@ -93,6 +93,22 @@ describe("MosaicHistoryTimeline", () => {
     );
   });
 
+  it("shows every time in the timeZone the host supplies, whatever the machine's own zone", () => {
+    const at = Date.UTC(2026, 11, 22, 14, 40);
+    const events = [{ id: "z", actor: "A", at, label: "L" }];
+    const { container, rerender } = render(
+      <MosaicHistoryTimeline {...BASE_PROPS} events={events} timeZone="Europe/Paris" />,
+    );
+    expect(container.querySelector("time")?.textContent).toMatch(/15:40$/);
+    // The machine-readable instant does not move with the zone.
+    expect(container.querySelector("time")?.getAttribute("datetime")).toBe(
+      "2026-12-22T14:40:00.000Z",
+    );
+    // A second zone, so a machine that happens to run in the first one cannot pass by luck.
+    rerender(<MosaicHistoryTimeline {...BASE_PROPS} events={events} timeZone="Asia/Tokyo" />);
+    expect(container.querySelector("time")?.textContent).toMatch(/23:40$/);
+  });
+
   it("renders an unparseable time as the raw value, without a datetime attribute", () => {
     const { container } = render(
       <MosaicHistoryTimeline
