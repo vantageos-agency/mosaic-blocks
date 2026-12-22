@@ -197,6 +197,7 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   left: "CSS length or position value, not wording",
   locale: "identifier or key, not wording",
+  timeZone: "identifier or key, not wording",
   main: "main pane content, e.g. a document preview (MosaicResizableSplitPane.tsx:106), host-composed region, not wording",
   matchState: "closed set of identifiers (union/enum), not wording",
   max: "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
