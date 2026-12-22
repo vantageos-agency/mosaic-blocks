@@ -7,7 +7,7 @@
     "@base-ui/react"
   ],
   "registryDependencies": [
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.53-alpha/r/use-portal-container.json"
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.54-alpha/r/use-portal-container.json"
   ],
   "files": [
     {
