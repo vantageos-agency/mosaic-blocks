@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added — `MosaicHistoryTimeline` shows its times in a given time zone (unreleased)
+
+- **`MosaicHistoryTimeline`**: new optional `timeZone` (IANA name, e.g. `Europe/Paris`). Every event time is shown in that zone, whatever the zone of the machine that renders, so an office's history reads the same everywhere. The `datetime` attribute stays the UTC instant. Without it nothing changes.
+
 ### Added — `MosaicCombobox` free-text mode: a picked item or any typed text (unreleased)
 
 - **`MosaicCombobox`**: new opt-in `freeText`. Text the user typed that matches no item stays in the input when the popup closes (Escape, blur), instead of reverting to the selected label or going blank; picking an item still fills the input with its label and calls `onValueChange`. In this mode the block never rewrites the text on its own, so a host holding a selected `value` clears it when it receives an `"input"` change.
