@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — `MosaicToast` warning and error toasts are readable over a page (unreleased)
+
+- **`MosaicToast`**: the `error` and `warning` surfaces were 5% opaque, so the page's own text showed through the toast's. They now use the card surface like the other two, and keep their coloured border. The warning title goes from `amber-600` (2.9:1 measured in Chromium on a light page) to `amber-700`, 5:1 on a white card.
+
 ### Added — `MosaicHistoryTimeline` shows its times in a given time zone (unreleased)
 
 - **`MosaicHistoryTimeline`**: new optional `timeZone` (IANA name, e.g. `Europe/Paris`). Every event time is shown in that zone, whatever the zone of the machine that renders, so an office's history reads the same everywhere. The `datetime` attribute stays the UTC instant. Without it nothing changes.

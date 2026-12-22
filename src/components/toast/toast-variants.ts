@@ -9,16 +9,19 @@
 
 import { cva } from "class-variance-authority";
 
-/** Root toast card container variants by variant. */
+/**
+ * Root toast card container variants by variant. The surface is opaque: a toast floats over the
+ * page, and a translucent one lets the text beneath show through its own.
+ */
 export const toastCardVariants = cva(
   ["flex w-full items-start gap-3 rounded-lg border p-4 shadow-lg sm:max-w-sm"],
   {
     variants: {
       variant: {
         success: "border-border bg-card",
-        error: "border-destructive/40 bg-destructive/5",
+        error: "border-destructive/40 bg-card",
         info: "border-border bg-card",
-        warning: "border-amber-500/40 bg-amber-500/5",
+        warning: "border-amber-500/40 bg-card",
       },
     },
     defaultVariants: {
@@ -34,7 +37,7 @@ export const toastTitleVariants = cva(["text-sm font-medium"], {
       success: "text-foreground",
       error: "text-destructive",
       info: "text-foreground",
-      warning: "text-amber-600 dark:text-amber-400",
+      warning: "text-amber-700 dark:text-amber-400",
     },
   },
   defaultVariants: {
