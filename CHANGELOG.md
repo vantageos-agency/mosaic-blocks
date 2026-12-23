@@ -9,6 +9,18 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — `MosaicStepPipeline` labels are under their circles (unreleased)
+
+- **`MosaicStepPipeline`** (horizontal): the label of the first and of the last step was centred in its cell while the circle sat at the edge of it. Every step now keeps the same room on both sides of its circle, so each label is centred under it. The line starts half a cell in from each end. `vertical` and `segments` do not change.
+
+### Added — `MosaicSignaturePad` takes back the drawing it gave (unreleased)
+
+- **`MosaicSignaturePad`**: new optional `initialDataUrl`, the PNG data URL the pad reported through `onChange`. It is drawn when the pad mounts, so a signature survives a dialog that changes form when a phone is turned. The pad is then not empty, `clear` is enabled and `onChange` is not called. A value that is not an image data URL, or cannot be decoded, leaves the pad empty and calls `onChange(null)`. Without the prop nothing changes.
+
+### Tests — Storybook compiles Tailwind (unreleased)
+
+- Storybook loaded the block styles without Tailwind, so every utility class was inert and no browser test could measure a layout. It now imports Tailwind like a consumer does (`@tailwindcss/postcss`, development only, already in the version catalog). New browser tests: `e2e/step-pipeline.spec.ts`, `e2e/signature-pad.spec.ts`.
+
 ### Fixed — `MosaicToast` warning and error toasts are readable over a page (unreleased)
 
 - **`MosaicToast`**: the `error` and `warning` surfaces were 5% opaque, so the page's own text showed through the toast's. They now use the card surface like the other two, and keep their coloured border. The warning title goes from `amber-600` (2.9:1 measured in Chromium on a light page) to `amber-700`, 5:1 on a white card.

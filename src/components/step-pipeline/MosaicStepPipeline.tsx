@@ -3,7 +3,8 @@
  *
  * Presentational atom. Renders an ordered sequence of stages with status each
  * (done / current / upcoming) and connector lines between them.
- * Supports horizontal (default) and vertical orientations.
+ * Supports horizontal (default) and vertical orientations. Horizontally each label is
+ * centred under its indicator, the first and the last included.
  *
  * Pattern: Button.tsx (data-slot, inline cn, React 19 ref prop, displayName, JSDoc).
  * No "use client" — prepend-use-client.mjs adds it to dist.
@@ -250,22 +251,23 @@ function MosaicStepPipelineDots({
             className={cn(
               "flex shrink-0",
               orientation === "horizontal"
-                ? "flex-col items-center gap-2"
+                ? "flex-1 flex-col items-center gap-2"
                 : "flex-row items-start gap-3",
-              orientation === "horizontal" && !isLast && "flex-1",
             )}
           >
             {/* Step row: indicator + connector (horizontal) or indicator + content (vertical) */}
             {orientation === "horizontal" ? (
               <>
-                {/* Horizontal: indicator row with connectors flanking it */}
+                {/* Horizontal: the indicator keeps the same room on both sides, so it stays
+                    above its label. The outer side of the first and last step draws no line. */}
                 <div className="flex w-full items-center">
-                  {/* Left connector (not for first step) */}
-                  {index > 0 && (
+                  {index > 0 ? (
                     <div
                       data-slot="step-connector"
                       className={cn(stepConnectorVariants({ status, orientation }))}
                     />
+                  ) : (
+                    <div data-slot="step-connector-spacer" className="min-w-4 flex-1" />
                   )}
                   {/* Step indicator */}
                   <div
@@ -275,8 +277,9 @@ function MosaicStepPipelineDots({
                   >
                     {status === "done" ? "✓" : <span>{index + 1}</span>}
                   </div>
-                  {/* Right connector (not for last step) */}
-                  {!isLast && (
+                  {isLast ? (
+                    <div data-slot="step-connector-spacer" className="min-w-4 flex-1" />
+                  ) : (
                     <div
                       data-slot="step-connector"
                       className={cn(

@@ -1,0 +1,6 @@
+/* What a consumer's global stylesheet does: Tailwind first, then the block styles.
+   Without the Tailwind import every utility class is inert here, and nothing that
+   depends on layout can be measured in the browser tests. */
+@import "tailwindcss";
+@import "../src/styles.css";
+@source "../src";
