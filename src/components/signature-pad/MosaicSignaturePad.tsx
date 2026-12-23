@@ -14,6 +14,10 @@
  * resolution in pixels; the element itself scales to its container. Changing either
  * after drawing clears the canvas, so the pad resets to empty and emits `onChange(null)`.
  *
+ * A pad that is mounted again (a dialog that changes form when a phone is turned) starts
+ * blank. Give it back the PNG it reported through `initialDataUrl` and it draws it on
+ * mount, without calling `onChange`: the host already holds that image.
+ *
  * Pattern: MosaicDocumentUpload.tsx (data-slot, inline cn, React 19 ref prop,
  * displayName, JSDoc). No "use client" — prepend-use-client.mjs adds it to dist.
  * Every user-facing string (aria-label, clear label, empty message) is a required
@@ -27,6 +31,16 @@
  *   emptyMessage="A signature is required"
  *   showValidation={submitted}
  * />
+ *
+ * @example
+ * // Keeps the drawing when the pad is mounted again
+ * <MosaicSignaturePad
+ *   initialDataUrl={signature}
+ *   onChange={setSignature}
+ *   ariaLabel="Signature area"
+ *   clearLabel="Clear"
+ *   emptyMessage="A signature is required"
+ * />
  */
 
 import type * as React from "react";
@@ -39,6 +53,13 @@ function cn(...classes: (string | undefined | null | false)[]): string {
 export interface MosaicSignaturePadProps {
   /** Called with the PNG data URL when a stroke ends, and with `null` when cleared. */
   onChange: (dataUrl: string | null) => void;
+  /**
+   * Signature to draw when the pad mounts: a PNG data URL it gave through `onChange`.
+   * Read once, so passing the host's live state is safe. The pad is then not empty and
+   * `onChange` is not called. A value that is not an image data URL, or that cannot be
+   * decoded, leaves the pad empty and calls `onChange(null)`; nothing is fetched.
+   */
+  initialDataUrl?: string | null;
   /** Accessible name of the drawing canvas. Required, no default. */
   ariaLabel: string;
   /** Label of the clear button. Required, no default. */
@@ -71,6 +92,7 @@ interface Point {
  */
 export function MosaicSignaturePad({
   onChange,
+  initialDataUrl,
   ariaLabel,
   clearLabel,
   emptyMessage,
@@ -85,7 +107,10 @@ export function MosaicSignaturePad({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
   const lastPointRef = useRef<Point | null>(null);
-  const [isEmpty, setIsEmpty] = useState(true);
+  const initialDataUrlRef = useRef(initialDataUrl);
+  const [isEmpty, setIsEmpty] = useState(!initialDataUrl);
+  /** The starting image being decoded; null once drawn, refused, or cleared before that. */
+  const restoringRef = useRef<HTMLImageElement | null>(null);
   const messageId = useId();
 
   const invalid = showValidation && isEmpty;
@@ -103,11 +128,55 @@ export function MosaicSignaturePad({
     sizeRef.current = { width, height };
     drawingRef.current = false;
     lastPointRef.current = null;
+    restoringRef.current = null;
     if (!isEmptyRef.current) {
       setIsEmpty(true);
       onChangeRef.current(null);
     }
   }, [width, height]);
+
+  useEffect(() => {
+    const source = initialDataUrlRef.current;
+    if (!source) return;
+    const refuse = () => {
+      restoringRef.current = null;
+      setIsEmpty(true);
+      onChangeRef.current(null);
+    };
+    if (!source.startsWith("data:image/")) {
+      refuse();
+      return;
+    }
+    const image = new Image();
+    restoringRef.current = image;
+    image.onload = () => {
+      const canvas = canvasRef.current;
+      if (restoringRef.current !== image || !canvas) return;
+      restoringRef.current = null;
+      const scale = Math.min(
+        canvas.width / image.naturalWidth,
+        canvas.height / image.naturalHeight,
+      );
+      const drawnWidth = image.naturalWidth * scale;
+      const drawnHeight = image.naturalHeight * scale;
+      canvas
+        .getContext("2d")
+        ?.drawImage(
+          image,
+          (canvas.width - drawnWidth) / 2,
+          (canvas.height - drawnHeight) / 2,
+          drawnWidth,
+          drawnHeight,
+        );
+    };
+    image.onerror = () => {
+      if (restoringRef.current === image) refuse();
+    };
+    image.src = source;
+    return () => {
+      restoringRef.current = null;
+    };
+  }, []);
 
   function getPoint(canvas: HTMLCanvasElement, event: React.PointerEvent<HTMLCanvasElement>) {
     const rect = canvas.getBoundingClientRect();
@@ -118,7 +187,8 @@ export function MosaicSignaturePad({
 
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current;
-    if (disabled || !canvas) return;
+    // A stroke ended before the starting image is drawn would be reported without it.
+    if (disabled || !canvas || restoringRef.current) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     try {
@@ -171,6 +241,7 @@ export function MosaicSignaturePad({
     if (disabled || !canvas) return;
     const ctx = canvas.getContext("2d");
     if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    restoringRef.current = null;
     drawingRef.current = false;
     lastPointRef.current = null;
     setIsEmpty(true);

@@ -179,6 +179,7 @@ const NON_TEXT: Record<string, string> = {
   iconSrc: "URL or path, not wording",
   id: "identifier or key, not wording",
   image: "URL or path, not wording",
+  initialDataUrl: "URL or path, not wording",
   initialOrgId: "identifier or key, not wording",
   inputClassName: "styling value (class, colour), not wording",
   inputValue:
