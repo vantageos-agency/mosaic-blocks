@@ -17,6 +17,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`MosaicSignaturePad`**: new optional `initialDataUrl`, the PNG data URL the pad reported through `onChange`. It is drawn when the pad mounts, so a signature survives a dialog that changes form when a phone is turned. The pad is then not empty, `clear` is enabled and `onChange` is not called. A value that is not an image data URL, or cannot be decoded, leaves the pad empty and calls `onChange(null)`. Without the prop nothing changes.
 
+### Fixed — sandbox lockfile (unreleased)
+
+- `sandbox/pnpm-lock.yaml` is regenerated from the current root manifest: it still resolved `@base-ui/react` 1.5.0 while the package asks for `^1.9.0`.
+
 ### Tests — Storybook compiles Tailwind (unreleased)
 
 - Storybook loaded the block styles without Tailwind, so every utility class was inert and no browser test could measure a layout. It now imports Tailwind like a consumer does (`@tailwindcss/postcss`, development only, already in the version catalog). New browser tests: `e2e/step-pipeline.spec.ts`, `e2e/signature-pad.spec.ts`.
