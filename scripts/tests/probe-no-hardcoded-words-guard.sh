@@ -502,7 +502,7 @@ mutate("src/components/counter/MosaicCounter.tsx",
        "      {display} zqarray\n    </span>")
 mutate("src/components/card/MosaicCard.tsx",
        '      className={cn("text-lg font-semibold leading-none tracking-tight", className)}\n      {...props}\n    />',
-       '      className={cn("text-lg font-semibold leading-none tracking-tight", className)}\n      {...props}\n    >\n      {props.children ?? "zqfallback"}\n    </h3>')
+       '      className={cn("text-lg font-semibold leading-none tracking-tight", className)}\n      {...props}\n    >\n      {props.children ?? "zqfallback"}\n    </Tag>')
 mutate("src/components/card/MosaicCard.tsx",
        '        "bg-card text-card-foreground rounded-xl border border-border shadow-sm",\n        className,\n      )}\n      {...props}\n    />',
        '        "bg-card text-card-foreground rounded-xl border border-border shadow-sm",\n        className,\n      )}\n      {...props}\n    >\n      {`${props.id} zqtemplate`}\n    </div>')
@@ -653,7 +653,7 @@ mutate("src/components/callout/MosaicCallout.tsx",
        '{children ? <div className="text-muted-foreground">{children}End</div> : null}')
 mutate("src/components/card/MosaicCard.tsx",
        '      className={cn("text-lg font-semibold leading-none tracking-tight", className)}\n      {...props}\n    />',
-       '      className={cn("text-lg font-semibold leading-none tracking-tight", className)}\n      {...props}\n    >\n      {props.id}Tab\n    </h3>')
+       '      className={cn("text-lg font-semibold leading-none tracking-tight", className)}\n      {...props}\n    >\n      {props.id}Tab\n    </Tag>')
 mutate("src/components/card/MosaicCard.tsx",
        '        "bg-card text-card-foreground rounded-xl border border-border shadow-sm",\n        className,\n      )}\n      {...props}\n    />',
        '        "bg-card text-card-foreground rounded-xl border border-border shadow-sm",\n        className,\n      )}\n      {...props}\n    >\n      {props.id}Enter\n    </div>')

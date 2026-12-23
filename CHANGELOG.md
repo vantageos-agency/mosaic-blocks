@@ -24,6 +24,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests — Storybook compiles Tailwind (unreleased)
 
 - Storybook loaded the block styles without Tailwind, so every utility class was inert and no browser test could measure a layout. It now imports Tailwind like a consumer does (`@tailwindcss/postcss`, development only, already in the version catalog). New browser tests: `e2e/step-pipeline.spec.ts`, `e2e/signature-pad.spec.ts`.
+- The hardcoded-words probe builds its two `MosaicCardTitle` mutations again: they still closed an `h3`, which became `Tag` when the title gained `as`.
 
 ### Fixed — `MosaicToast` warning and error toasts are readable over a page (unreleased)
 
