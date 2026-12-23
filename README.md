@@ -204,12 +204,14 @@ For OKLCH design tokens, pair with `@vantageos/mosaic-tokens` — see [Section 1
 | Auth / Multi-tenant | `MosaicMultiTenantProvider`, `MosaicSignInLayout`, `MosaicOrgPanel`, `MosaicClerkWebhookHandler` | 14 |
 | Agents & messaging | `MosaicAgentComposer`, `MosaicAgentCard`, `MosaicAgentList`, `MosaicMessageList`, `MosaicMarketplaceList` | 28 |
 | Data display | `MosaicDataTable`, `MosaicKanbanBoard`, `MosaicStepPipeline`, `MosaicActivityFeed`, `MosaicDocumentUpload`, `MosaicUrlScraper`, `MosaicMarkdown`, `MosaicApprovalPrompt` | 10 |
-| Forms & inputs | `MosaicInput`, `MosaicSelect`, `MosaicField`, `MosaicCombobox`, `MosaicFilterBar` | 17 |
+| Forms & inputs | `MosaicInput`, `MosaicSelect`, `MosaicField`, `MosaicCombobox`, `MosaicFilterBar`, `MosaicSignaturePad` | 17 |
 | Primitives (incl. base-ui atoms) | `MosaicButton`, `MosaicBadge`, `MosaicCard`, `MosaicTabs`, `MosaicTooltip`, `MosaicAccordion` | 30 |
 | Landing & utility blocks | `MosaicHeroSplit`, `MosaicStatsGrid`, `MosaicPricingCard`, `MosaicCounter`, `MosaicThemeToggle` | 13 |
 | Theming | `MosaicThemeProvider` | 1 |
 
 All exports: `import { ComponentName } from "@vantageos/mosaic-blocks"`, except the AG Grid components and the registry-screen blocks, which come from their own entries (below) so the root never needs their peers.
+
+**`MosaicStepPipeline`** — horizontally, each label is centred under its circle, the first and the last included. **`MosaicSignaturePad`** — pass the PNG kept from `onChange` as `initialDataUrl` and a pad that is mounted again draws it.
 
 **AG Grid entry** — `@vantageos/mosaic-blocks/grid`: `GrilleRegistre` (AG Grid Community grid, every column sortable/filterable/resizable, stable row id), its theme helpers `registreGridTheme`, `fitGridWidthStrategy` and `refitColumns`, and `MosaicDocumentTable` (rendered through `GrilleRegistre`). The root entry never imports an AG Grid package, so a host that renders none of these installs neither `ag-grid-community` nor `ag-grid-react` (both optional peers). A host that renders one installs both and imports from the subpath:
 
