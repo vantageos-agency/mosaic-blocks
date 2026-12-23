@@ -155,6 +155,31 @@ describe("MosaicStepPipeline", () => {
     expect(container.querySelectorAll("[data-slot='step-connector']").length).toBe(0);
   });
 
+  it("gives every horizontal step the same room on both sides of its circle", () => {
+    const { container } = render(<MosaicStepPipeline steps={THREE_STEPS} currentIndex={1} />);
+    const items = [...container.querySelectorAll("[data-slot='step']")];
+    expect(items.map((item) => item.classList.contains("flex-1"))).toEqual([true, true, true]);
+    const sides = items.map((item) => {
+      const circle = item.querySelector("[data-slot='step-indicator']");
+      return [circle?.previousElementSibling, circle?.nextElementSibling].map(
+        (side) => side?.getAttribute("data-slot") ?? null,
+      );
+    });
+    // The outer side of the first and last step is reserved, and draws no line.
+    expect(sides).toEqual([
+      ["step-connector-spacer", "step-connector"],
+      ["step-connector", "step-connector"],
+      ["step-connector", "step-connector-spacer"],
+    ]);
+  });
+
+  it("adds no spacer to the vertical orientation", () => {
+    const { container } = render(
+      <MosaicStepPipeline steps={THREE_STEPS} currentIndex={1} orientation="vertical" />,
+    );
+    expect(container.querySelectorAll("[data-slot='step-connector-spacer']").length).toBe(0);
+  });
+
   it("renders connectors between steps (horizontal)", () => {
     const { container } = render(<MosaicStepPipeline steps={THREE_STEPS} currentIndex={0} />);
     // 3 steps → 2 connectors between adjacent pairs (each shown as 2 half-connectors per step boundary)
