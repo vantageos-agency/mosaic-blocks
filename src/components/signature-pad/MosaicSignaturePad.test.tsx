@@ -265,6 +265,17 @@ describe("MosaicSignaturePad — starting image", () => {
     expect(root(container)?.getAttribute("data-empty")).toBe("true");
   });
 
+  it("does not bring the image back when the size changes before it has loaded", () => {
+    const { container, rerender } = render(
+      <MosaicSignaturePad {...BASE_PROPS} initialDataUrl={DATA_URL} />,
+    );
+    rerender(<MosaicSignaturePad {...BASE_PROPS} initialDataUrl={DATA_URL} width={400} />);
+    load();
+    expect(ctx.drawImage).not.toHaveBeenCalled();
+    expect(root(container)?.getAttribute("data-empty")).toBe("true");
+    expect(BASE_PROPS.onChange.mock.calls).toEqual([[null]]);
+  });
+
   it("starts no stroke before the image is drawn, so no signature is reported without it", () => {
     const { container } = render(<MosaicSignaturePad {...BASE_PROPS} initialDataUrl={DATA_URL} />);
     drawStroke(getCanvas(container));
