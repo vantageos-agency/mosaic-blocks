@@ -57,7 +57,7 @@ export const stepConnectorVariants = cva(["shrink-0 transition-colors"], {
       upcoming: "bg-border",
     },
     orientation: {
-      horizontal: "h-px flex-1 min-w-4",
+      horizontal: "h-px flex-1 min-w-4 max-[359px]:min-w-1",
       vertical: "w-px self-stretch min-h-4 ml-4",
     },
   },

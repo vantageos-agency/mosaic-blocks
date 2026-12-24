@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — `MosaicStepPipeline` keeps every name inside a 320 px screen (unreleased)
+
+- **`MosaicStepPipeline`** (horizontal): in a dialog on a 320 px phone, the name of the last of four steps went past the edge. Under 360 px wide the lines may now get shorter and the names use the small text size. Nothing changes from 360 px up, nor in `vertical` and `segments`.
+
 ### Fixed — `MosaicStepPipeline` labels are under their circles (unreleased)
 
 - **`MosaicStepPipeline`** (horizontal): the label of the first and of the last step was centred in its cell while the circle sat at the edge of it. Every step now keeps the same room on both sides of its circle, so each label is centred under it. The line starts half a cell in from each end. `vertical` and `segments` do not change.

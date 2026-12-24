@@ -267,7 +267,10 @@ function MosaicStepPipelineDots({
                       className={cn(stepConnectorVariants({ status, orientation }))}
                     />
                   ) : (
-                    <div data-slot="step-connector-spacer" className="min-w-4 flex-1" />
+                    <div
+                      data-slot="step-connector-spacer"
+                      className="min-w-4 flex-1 max-[359px]:min-w-1"
+                    />
                   )}
                   {/* Step indicator */}
                   <div
@@ -278,7 +281,10 @@ function MosaicStepPipelineDots({
                     {status === "done" ? "✓" : <span>{index + 1}</span>}
                   </div>
                   {isLast ? (
-                    <div data-slot="step-connector-spacer" className="min-w-4 flex-1" />
+                    <div
+                      data-slot="step-connector-spacer"
+                      className="min-w-4 flex-1 max-[359px]:min-w-1"
+                    />
                   ) : (
                     <div
                       data-slot="step-connector"
@@ -294,7 +300,11 @@ function MosaicStepPipelineDots({
                 </div>
                 {/* Label + description below indicator */}
                 <div className="flex flex-col items-center gap-0.5 text-center px-1">
-                  <span data-slot="step-label" className={cn(stepLabelVariants({ status }))}>
+                  {/* Under 360 px wide four usual names do not fit at the normal size. */}
+                  <span
+                    data-slot="step-label"
+                    className={cn(stepLabelVariants({ status }), "max-[359px]:text-xs")}
+                  >
                     {step.label}
                   </span>
                   {step.description !== undefined && (
