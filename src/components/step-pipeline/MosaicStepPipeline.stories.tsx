@@ -24,6 +24,24 @@ export const FourSteps: Story = { args: { steps: steps(4), currentIndex: 1 } };
 
 export const FiveSteps: Story = { args: { steps: steps(5), currentIndex: 3 } };
 
+// As wide as the inside of a dialog on a phone: the viewport less 24 px on each side.
+export const FourStepsInDialog: Story = {
+  args: {
+    steps: ["Personal", "Photo", "Signature", "Confirmation"].map((label) => ({
+      id: label,
+      label,
+    })),
+    currentIndex: 1,
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ marginInline: 24 }}>
+        <Story />
+      </div>
+    ),
+  ],
+};
+
 export const Vertical: Story = {
   args: { steps: steps(3), currentIndex: 1, orientation: "vertical" },
 };

@@ -62,3 +62,46 @@ for (const width of [390, 672, 1280]) {
     });
   }
 }
+
+// The narrowest phones. The cells have to shrink with the room they are given, or
+// the last name goes past the edge of the dialog that holds the pipeline.
+for (const width of [320, 340, 360, 390]) {
+  test(`4 steps in a dialog at ${width} px: every name is whole and inside`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(
+      "/iframe.html?id=components-mosaicsteppipeline--four-steps-in-dialog&viewMode=story",
+    );
+    await expect(page.locator("[data-slot='step']")).toHaveCount(4);
+
+    const measured = await page.locator("[data-slot='step-pipeline']").evaluate((root) => {
+      const box = (el: Element) => {
+        const { left, right, height } = el.getBoundingClientRect();
+        return { left, right, height, centre: (left + right) / 2 };
+      };
+      const all = (slot: string) => [...root.querySelectorAll(`[data-slot='${slot}']`)].map(box);
+      return {
+        root: box(root),
+        labels: all("step-label"),
+        circles: all("step-indicator"),
+        overflow: root.scrollWidth - root.clientWidth,
+        pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+
+    expect(measured.root.right - measured.root.left).toBeCloseTo(width - 48, 0);
+    expect(measured.overflow).toBeLessThanOrEqual(0);
+    expect(measured.pageOverflow).toBeLessThanOrEqual(0);
+    expect(measured.labels).toHaveLength(4);
+    for (const [index, label] of measured.labels.entries()) {
+      const name = `step ${index + 1}`;
+      expect(label.left, `${name}: left edge`).toBeGreaterThanOrEqual(measured.root.left);
+      expect(label.right, `${name}: right edge`).toBeLessThanOrEqual(measured.root.right);
+      expect(label.left, `${name}: clear of the previous name`).toBeGreaterThan(
+        measured.labels[index - 1]?.right ?? Number.NEGATIVE_INFINITY,
+      );
+      expect(label.height, `${name}: on one line`).toBeLessThan(24);
+      const offset = Math.abs(label.centre - (measured.circles[index]?.centre ?? Number.NaN));
+      expect(offset, `${name}: label centre to circle centre`).toBeLessThan(2);
+    }
+  });
+}
