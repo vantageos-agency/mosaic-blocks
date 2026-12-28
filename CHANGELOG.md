@@ -22,7 +22,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed — the keyboard is no longer trapped in `MosaicDocumentTable` (unreleased)
 
-- **`MosaicDocumentTable`**, and **`GrilleRegistre`** with `suppressCellFocus`: Tab stayed on the current row's button, so a keyboard user could not reach the next row nor leave the table forwards. Tab now goes from one row's button to the next, through the links and buttons inside the cells, then out of the table.
+- **`MosaicDocumentTable`**, and **`GrilleRegistre`** with `suppressCellFocus`: Tab stayed on the current row's button, so a keyboard user could not reach the next row nor leave the table forwards. From the page, Tab went round the column headers and never reached a row. Tab now goes from the headers to the first row, from one row's button to the next, through the links and buttons inside the cells, then out of the table. Shift+Tab from the page after the table enters by its last row.
 
 ### Added — a badge or a link in the cells of `MosaicDocumentTable` (unreleased)
 

@@ -73,3 +73,30 @@ test("a click on a badge opens its row, a click on a link does not", async ({ pa
   await page.getByText("To check").click();
   await expect(page.locator("[data-slot='story-panel']")).toHaveText("Open: Invoice 2");
 });
+
+test("Tab from the page goes through the headers, every row, and out; Shift+Tab comes back by the last row", async ({
+  page,
+}) => {
+  const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+  const rows = [
+    "Invoice 1",
+    "invoice-1.pdf",
+    "Invoice 2",
+    "invoice-2.pdf",
+    "Invoice 3",
+    "invoice-3.pdf",
+  ];
+  await page.getByRole("button", { name: "Before" }).focus();
+  const stops: string[] = [];
+  for (let i = 0; i < 14 && stops.at(-1) !== "After"; i++) {
+    await page.keyboard.press("Tab");
+    stops.push(await focused());
+  }
+  expect(stops.at(-1)).toBe("After");
+  expect(stops.filter((stop) => rows.includes(stop))).toEqual(rows);
+
+  await page.keyboard.press("Shift+Tab");
+  expect(await focused()).toBe("invoice-3.pdf");
+  await page.keyboard.press("Shift+Tab");
+  expect(await focused()).toBe("Invoice 3");
+});
