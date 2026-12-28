@@ -45,6 +45,9 @@
  * for a file (the PR never touches it) is fine; failing to RUN the diff, or
  * failing to read a file the diff says changed, is an error.
  *
+ * Exit codes: 0 clean, 1 violation, 2 could not judge ("REFUSING TO JUDGE: <what it
+ * could not read>"). CI fails on both 1 and 2.
+ *
  * Usage: node scripts/release-artifacts-guard.mjs
  *   Compares origin/main...HEAD (or BASE_REF...HEAD if BASE_REF is set).
  */
@@ -53,10 +56,27 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isCountShaped, mosaicCountPatterns, totalExportsPatterns } from "./docs-counts-shared.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
+
+/**
+ * Exit 2: the guard could not read something it needs, so it says nothing about the
+ * diff. Exit 1 stays a violation, exit 0 a clean diff.
+ * @param {unknown} err
+ * @returns {never}
+ */
+function refuseToJudge(err) {
+  console.error(
+    `release-artifacts-guard: REFUSING TO JUDGE: ${err instanceof Error ? err.message : err}`,
+  );
+  process.exit(2);
+}
+
+// Not a static import: when that one fails, node exits 1, which means a violation here.
+const { isCountShaped, mosaicCountPatterns, totalExportsPatterns } = await import(
+  "./docs-counts-shared.mjs"
+).catch(refuseToJudge);
 
 const BASE_REF = process.env.RELEASE_ARTIFACTS_BASE_REF ?? "origin/main";
 // ANCHORED at the start of its own line, deliberately.
@@ -98,8 +118,7 @@ function git(args) {
   } catch (err) {
     const stderr = err && typeof err === "object" && "stderr" in err ? String(err.stderr) : "";
     throw new Error(
-      `release-artifacts-guard: \`git ${args.join(" ")}\` failed — cannot verify this PR's diff. ` +
-        `Refusing to pass silently. stderr: ${stderr || err.message}`,
+      `\`git ${args.join(" ")}\` failed — cannot verify this PR's diff. stderr: ${stderr || err.message}`,
     );
   }
 }
@@ -115,7 +134,7 @@ function git(args) {
  * carrying the marker, because CI never looked at the commit the marker was in.
  *
  * So CI passes the PR's real head SHA (RELEASE_GUARD_HEAD_REF). If the ref is
- * set but unreadable we REFUSE rather than fall back to HEAD — falling back
+ * set but unreadable we REFUSE (exit 2) rather than fall back to HEAD — falling back
  * would silently read the synthetic message again and re-open the same hole.
  */
 function headCommitMessage() {
@@ -142,14 +161,25 @@ function changedFiles() {
  * @returns {string} the unified diff hunk for that single file
  */
 function diffFor(path) {
-  return git(["diff", `${BASE_REF}...HEAD`, "--", path]);
+  // The reader below needs git's plain format and the file's own text, whatever the
+  // user's configuration or a .gitattributes line in this pull request says.
+  return git([
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--text",
+    `${BASE_REF}...HEAD`,
+    "--",
+    path,
+  ]);
 }
 
 /**
  * Every added (`+`) line's (1-based) new-file line number + text, parsed out
- * of a unified diff hunk for a SINGLE file. Fails loudly if the diff has hunk
- * headers this parser cannot read (a genuinely different diff format would
- * silently hide additions otherwise).
+ * of a unified diff hunk for a SINGLE file. Throws when a diff holds no hunk
+ * header this parser can read (another format): its additions would be hidden
+ * otherwise. A change of mode or name alone has no hunk.
  * @param {string} diffText
  * @returns {Array<{ line: number, text: string }>}
  */
@@ -176,6 +206,9 @@ function addedLines(diffText) {
       newLineNo += 1;
     }
   }
+  if (newLineNo === null && !/^(?:new mode|similarity index 100%)/m.test(diffText)) {
+    throw new Error(`no readable hunk in this diff: ${diffText.trim().slice(0, 300)}`);
+  }
   return additions;
 }
 
@@ -196,7 +229,7 @@ function registryJsonEqualsDerivation() {
   } catch (err) {
     const stderr = err && typeof err === "object" && "stderr" in err ? String(err.stderr) : "";
     throw new Error(
-      `release-artifacts-guard: could not derive registry.json (\`node scripts/registry-json-derive.mjs --stdout\` failed) — refusing to judge. stderr: ${stderr || err.message}`,
+      `could not derive registry.json (\`node scripts/registry-json-derive.mjs --stdout\` failed). stderr: ${stderr || err.message}`,
     );
   }
   return { equal: readFileSync(resolve(ROOT, "registry.json"), "utf8") === derived };
@@ -216,7 +249,7 @@ async function rItemProblems() {
     rItemDrift = checkDrift({ root: ROOT });
   } catch (err) {
     throw new Error(
-      `release-artifacts-guard: could not derive r/*.json (scripts/check-registry-items-drift.mjs failed) — refusing to judge. ${err.message}`,
+      `could not derive r/*.json (scripts/check-registry-items-drift.mjs failed). ${err.message}`,
     );
   }
   return rItemDrift;
@@ -241,8 +274,11 @@ function countDrift() {
     parsed = JSON.parse(r.stdout);
   } catch {
     throw new Error(
-      `release-artifacts-guard: could not derive the doc counts (\`node scripts/docs-counts.mjs --check --json\` exit ${r.status}) — refusing to judge. stderr: ${r.stderr || "(none)"}`,
+      `could not derive the doc counts (\`node scripts/docs-counts.mjs --check --json\` exit ${r.status}). stderr: ${r.stderr || "(none)"}`,
     );
+  }
+  if (!Array.isArray(parsed?.drift)) {
+    throw new Error("`node scripts/docs-counts.mjs --check --json` printed no `drift` list");
   }
   derivedCountDrift = parsed.drift.map((d) => ({ ...d, file: relative(ROOT, resolve(d.file)) }));
   return derivedCountDrift;
@@ -378,4 +414,4 @@ async function main() {
   );
 }
 
-await main();
+await main().catch(refuseToJudge);
