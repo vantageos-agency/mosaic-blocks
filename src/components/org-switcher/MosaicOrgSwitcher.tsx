@@ -14,7 +14,6 @@
  * Data comes entirely via props. Auth wiring is T1.5.
  */
 
-import * as React from "react";
 import { ActionMenuItem, ActionMenuList, useActionMenu } from "../dropdown-menu/action-menu.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────

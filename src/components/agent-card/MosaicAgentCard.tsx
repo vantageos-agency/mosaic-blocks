@@ -16,7 +16,6 @@
  * next/navigation removed.
  */
 
-import * as React from "react";
 import { ActionMenuItem, ActionMenuList, useActionMenu } from "../dropdown-menu/action-menu.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
