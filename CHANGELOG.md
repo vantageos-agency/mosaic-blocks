@@ -28,6 +28,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`MosaicStepPipeline`** (horizontal): the label of the first and of the last step was centred in its cell while the circle sat at the edge of it. Every step now keeps the same room on both sides of its circle, so each label is centred under it. The line starts half a cell in from each end. `vertical` and `segments` do not change.
 
+### Added — `MosaicAgentRoleEditor` and `MosaicAgentRolePicker` (unreleased)
+
+- **`MosaicAgentRoleEditor`**: list, create, edit and delete the agent tool roles of an organisation: read and write ticked separately per domain, per-tool added and removed lists (removal wins), delete with confirmation. A refused write keeps the draft and shows the host's words; a refused read is never shown as an empty list; a stored domain or tool the host no longer lists is marked, kept on save and removable.
+- **`MosaicAgentRolePicker`**: choose exactly one role for an agent and show the current one (`resolved`, `unassigned`, `deleted` or `unresolved`).
+- Both are UI only: the host supplies the data, every string and the write callbacks.
+- `MOSAIC_TEXT_PROPS` lists the new text prop names.
+
 ### Added — `MosaicSignaturePad` takes back the drawing it gave (unreleased)
 
 - **`MosaicSignaturePad`**: new optional `initialDataUrl`, the PNG data URL the pad reported through `onChange`. It is drawn when the pad mounts, so a signature survives a dialog that changes form when a phone is turned. The pad is then not empty, `clear` is enabled and `onChange` is not called. A value that is not an image data URL, or cannot be decoded, leaves the pad empty and calls `onChange(null)`. Without the prop nothing changes.

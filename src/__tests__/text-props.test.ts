@@ -95,6 +95,7 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   align: "closed set of identifiers (union/enum), not wording",
   approvalLevelId: "identifier or key, not wording",
+  add: "tool names stored by a role (MosaicAgentRole.add), identifiers, not wording",
   as: "closed set of identifiers (union/enum), not wording",
   assignee:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
@@ -113,6 +114,7 @@ const NON_TEXT: Record<string, string> = {
   captureButtonVariant: "closed set of identifiers (union/enum), not wording",
   category:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  cause: "closed set of identifiers (union/enum), not wording",
   chevronPosition: "closed set of identifiers (union/enum), not wording",
   children:
     "composition content of layouts, providers and dialogs (MosaicKanbanColumn.tsx:58, MosaicAlertDialog.tsx:137, MosaicTooltip.tsx:40, MosaicMultiTenantProvider.tsx:52 and the other declaring sites); a literal JSX text child belongs to the consumer's JSX-text rule, not to a prop-value rule",
@@ -154,6 +156,8 @@ const NON_TEXT: Record<string, string> = {
   documentUrl: "URL or path, not wording",
   dueDate:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  domain: "identifier or key, not wording",
+  domainId: "identifier or key, not wording",
   email:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   emptyLabelPosition: "closed set of identifiers (union/enum), not wording",
@@ -234,6 +238,7 @@ const NON_TEXT: Record<string, string> = {
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
   query:
     "data value or record field (identity, content, taxonomy, timestamp), not interface wording",
+  remove: "tool names stored by a role (MosaicAgentRole.remove), identifiers, not wording",
   renderArguments:
     "the tool-call arguments as the host renders them (MosaicApprovalPrompt.tsx:103), data representation, not copy",
   resourceUri: "URL or path, not wording",
