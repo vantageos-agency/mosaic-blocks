@@ -42,6 +42,8 @@
 #   T5 listing showing a required property as optional
 #   T6 listing with the wrong type for a property
 #   T7 signature that differs from the exported function's
+#   T8 listing with a wider type, T9 with a narrower one: each is assignable one
+#      way only, so either half of the comparison missing lets one of them pass
 # MUST_REFUSE (exit 2, naming the path; never exit 1, never a stack trace).
 # Origin: same comment, blocker 2.
 #   R1 --docs-root pointing at a directory that does not exist
@@ -356,6 +358,16 @@ d="$(seed t7)"; listing "$d"
 sed -i 's|^): Promise<Response>;$|): Promise<string>;|' "$d/docs/fixture.md"
 landed "$d/docs/fixture.md" '): Promise<string>;' T7
 expect_block "T7 signature differs from the export" "$d" "docs/fixture.md:27:" "MosaicClerkWebhookHandler does not match"
+
+d="$(seed t8)"; listing "$d"
+sed -i 's/^  isLoading: boolean;$/  isLoading: boolean | string;/' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" 'isLoading: boolean | string;' T8
+expect_block "T8 listing gives a wider type" "$d" "docs/fixture.md:24:" "MosaicWorkspaceContext.isLoading is boolean"
+
+d="$(seed t9)"; listing "$d"
+sed -i 's/^  isLoading: boolean;$/  isLoading: true;/' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" 'isLoading: true;' T9
+expect_block "T9 listing gives a narrower type" "$d" "docs/fixture.md:24:" "MosaicWorkspaceContext.isLoading is boolean"
 
 # ── MUST_REFUSE (origin: Eta, PR #219 comment 7555756119, blocker 2) ─────────
 expect_refuse "R1 --docs-root does not exist" "$WORK/nonexistent-root" "$WORK/nonexistent-root"

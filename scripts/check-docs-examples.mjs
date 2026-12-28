@@ -75,6 +75,10 @@
  * names and their optionality are compared. A listing error has no TS code, so
  * expect-error cannot excuse it: correct the listing.
  *
+ * Two limits of the comparison: a listing that says `any` always matches, since
+ * `any` is assignable both ways; and a component listed as `declare const X: ...`
+ * is not compared, only types and bodiless functions are.
+ *
  * Directives, written in the fence itself and never silent:
  *   // docs-typecheck: skip — <reason of at least 10 characters>
  *       on its own line: the fence is not compiled and is listed SKIPPED.
