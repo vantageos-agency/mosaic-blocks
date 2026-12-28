@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probe-release-artifacts-guard.sh — bipolar bite-probe for
+# probe-release-artifacts-guard.sh — three-pole bite-probe for
 # scripts/release-artifacts-guard.mjs, run on REAL historical material the
 # guard's author did not choose (the guard was written after these commits
 # already existed on main).
@@ -14,11 +14,14 @@
 #      historical commit (2016375 / 00ea886 / 13b7e14 / bc79eda — the four
 #      component PRs of the train) onto an ancestor base, asserts via grep
 #      that the mutated line landed, then runs the guard and asserts it
-#      exits non-zero AND names the right file.
+#      exits 1 AND names the right file.
 #   3. For each MUST_PASS site, builds a legitimate diff (either untouched
 #      release artifacts, or a release PR carrying the escape-hatch marker)
 #      and asserts the guard exits zero.
-#   4. Restores every intermediate branch/clone; leaves the invoking
+#   4. For each MUST_REFUSE site, takes one thing the guard reads away from it and
+#      asserts it exits 2 and names what it could not read: never 1, which is a
+#      violation, and never 0.
+#   5. Restores every intermediate branch/clone; leaves the invoking
 #      worktree's `git diff` empty.
 #
 # Usage: bash scripts/tests/probe-release-artifacts-guard.sh
@@ -58,6 +61,8 @@ MUST_BLOCK_PASS=0
 MUST_BLOCK_TOTAL=0
 MUST_PASS_PASS=0
 MUST_PASS_TOTAL=0
+MUST_REFUSE_PASS=0
+MUST_REFUSE_TOTAL=0
 FAILURES=()
 
 log() { echo "[$1] $2"; }
@@ -179,11 +184,11 @@ for case in "${BLOCK_CASES[@]}"; do
     output="$(run_guard "$parent" 2>&1)"
     status=$?
     set -e
-    if [ "$status" -ne 0 ] && echo "$output" | grep -qF "$file"; then
+    if [ "$status" -eq 1 ] && echo "$output" | grep -qF "$file"; then
       MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
       log MUST_BLOCK "PASS — $sha:$file — guard exited $status, named $file"
     else
-      FAILURES+=("MUST_BLOCK $sha:$file — guard exited $status (expected non-zero) or did not name $file — output: $output")
+      FAILURES+=("MUST_BLOCK $sha:$file — guard exited $status (expected 1) or did not name $file — output: $output")
       log MUST_BLOCK "FAIL — $sha:$file — exit=$status output=$output"
     fi
   fi
@@ -281,11 +286,11 @@ else
   output="$(run_guard "$base" 2>&1)"
   status=$?
   set -e
-  if [ "$status" -ne 0 ] && echo "$output" | grep -qF "package.json"; then
+  if [ "$status" -eq 1 ] && echo "$output" | grep -qF "package.json"; then
     MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
     log MUST_BLOCK "PASS — marker quoted in PROSE does not disable the guard — still blocked"
   else
-    FAILURES+=("MUST_BLOCK prose-marker — guard exited $status (expected non-zero) — output: $output")
+    FAILURES+=("MUST_BLOCK prose-marker — guard exited $status (expected 1) — output: $output")
     log MUST_BLOCK "FAIL — prose-quoted marker DISABLED the guard — exit=$status output=$output"
   fi
 fi
@@ -363,11 +368,11 @@ else
     output="$(cd "$CLONE" && RELEASE_ARTIFACTS_BASE_REF="$base" node scripts/release-artifacts-guard.mjs 2>&1)"
     status=$?
     set -e
-    if [ "$status" -ne 0 ] && echo "$output" | grep -qF "registry.json"; then
+    if [ "$status" -eq 1 ] && echo "$output" | grep -qF "registry.json"; then
       MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
       log MUST_BLOCK "PASS — hand-edited registry.json refused — guard exited $status, named registry.json"
     else
-      FAILURES+=("MUST_BLOCK registry-hand-edit — guard exited $status (expected non-zero) or did not name registry.json — output: $output")
+      FAILURES+=("MUST_BLOCK registry-hand-edit — guard exited $status (expected 1) or did not name registry.json — output: $output")
       log MUST_BLOCK "FAIL — hand-edited registry.json — exit=$status output=$output"
     fi
   fi
@@ -412,7 +417,7 @@ else
       output="$(cd "$CLONE" && RELEASE_ARTIFACTS_BASE_REF="$base" node scripts/release-artifacts-guard.mjs 2>&1)"
       status=$?
       set -e
-      if [ "$status" -ne 0 ] && echo "$output" | grep -qF "$countfile" && echo "$output" | grep -qF "hand-typed count"; then
+      if [ "$status" -eq 1 ] && echo "$output" | grep -qF "$countfile" && echo "$output" | grep -qF "hand-typed count"; then
         MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
         log MUST_BLOCK "PASS — off-by-one count in $countfile refused — guard exited $status, named it"
       else
@@ -422,6 +427,76 @@ else
     fi
   done
 fi
+
+# ---------------------------------------------------------------------------
+# MUST_REFUSE — the guard loses one thing it reads. Each case starts from the
+# derived commit above, which changes registry.json and both count files, and which
+# the guard accepts when it has everything.
+# ---------------------------------------------------------------------------
+NODE_BIN="$(command -v node)"
+ENV_BIN="$(command -v env)"
+# from_derived <command run in the clone> : the derived commit, our tools, then the command.
+from_derived() {
+  (cd "$CLONE" && git reset -q --hard "$derived_sha")
+  reg_tools_install
+  (cd "$CLONE" && eval "$1")
+}
+# refuse_case <label> <text the refusal must carry> <command run in the clone> [NAME=value ...]
+refuse_case() {
+  local label="$1" needle="$2" prepare="$3" output status
+  shift 3
+  MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 1))
+  if ! from_derived "$prepare"; then
+    FAILURES+=("MUST_REFUSE $label — its preparation failed — probe invalid")
+    return 0
+  fi
+  set +e
+  output="$(cd "$CLONE" && "$ENV_BIN" RELEASE_ARTIFACTS_BASE_REF="$base" "$@" "$NODE_BIN" scripts/release-artifacts-guard.mjs 2>&1)"
+  status=$?
+  set -e
+  if [ "$status" -eq 2 ] && grep -qF "REFUSING TO JUDGE: " <<<"$output" && grep -qF -- "$needle" <<<"$output"; then
+    MUST_REFUSE_PASS=$((MUST_REFUSE_PASS + 1))
+    log MUST_REFUSE "PASS — $label — exited 2, named '$needle'"
+  else
+    FAILURES+=("MUST_REFUSE $label — exit $status, expected 2 naming '$needle' — output: $output")
+    log MUST_REFUSE "FAIL — $label — exit=$status"
+  fi
+}
+TYPE_A_VERSION='sed -i -E "s/\"version\": \"[^\"]*\"/\"version\": \"9.9.9-alpha\"/" package.json && grep -qF 9.9.9-alpha package.json && git add -- package.json'
+if [ -z "${derived_sha:-}" ]; then
+  FAILURES+=("MUST_REFUSE — no derived commit to start from — probe invalid")
+else
+  refuse_case "head ref unreadable" "deadbeefdeadbeef" true RELEASE_GUARD_HEAD_REF=deadbeefdeadbeef
+  refuse_case "base ref unreadable" "no-such-base" true RELEASE_ARTIFACTS_BASE_REF=no-such-base
+  refuse_case "git missing" "git log" true PATH=/nonexistent
+  refuse_case "registry.json deriver broken" "registry-json-derive.mjs" \
+    'echo "process.exit(7);" > scripts/registry-json-derive.mjs'
+  refuse_case "count deriver broken" "docs-counts.mjs" 'echo "process.exit(7);" > scripts/docs-counts.mjs'
+  refuse_case "count deriver answers in another shape" "docs-counts.mjs" 'echo "console.log(1);" > scripts/docs-counts.mjs'
+  refuse_case "shared count patterns missing" "docs-counts-shared.mjs" 'rm scripts/docs-counts-shared.mjs'
+  refuse_case "r/ generator check broken" "check-registry-items-drift.mjs" \
+    'mkdir -p r && echo "{}" > r/mosaic-probe-widget.json && git add -- r/mosaic-probe-widget.json && git commit -q -m "probe: r item" && echo "throw new Error(\"probe\");" > scripts/check-registry-items-drift.mjs'
+  refuse_case "registry.json deleted" "registry.json" 'git rm -q registry.json && git commit -q -m "probe: no registry"'
+  refuse_case "version diff hidden by an attribute" "package.json" \
+    "$TYPE_A_VERSION"' && echo "package.json -diff" > .gitattributes && git add -- .gitattributes && git commit -q -m "probe: hidden version"'
+
+  # Colour in the git configuration puts an escape code before every line: no hunk
+  # header was read, and a typed version passed as "nothing added".
+  MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
+  from_derived "$TYPE_A_VERSION"' && git commit -q -m "probe: typed version"'
+  set +e
+  output="$(cd "$CLONE" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always RELEASE_ARTIFACTS_BASE_REF="$base" node scripts/release-artifacts-guard.mjs 2>&1)"
+  status=$?
+  set -e
+  if [ "$status" -eq 1 ] && grep -qF "9.9.9-alpha" <<<"$output"; then
+    MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
+    log MUST_BLOCK "PASS — typed version refused with color.ui=always"
+  else
+    FAILURES+=("MUST_BLOCK color.ui=always — guard exited $status (expected 1) — output: $output")
+    log MUST_BLOCK "FAIL — typed version with color.ui=always — exit=$status"
+  fi
+fi
+(cd "$CLONE" && git reset -q --hard)
 reg_tools_reset
 (cd "$CLONE" && git checkout --quiet "$base" && git branch -D --quiet probe-registry-derived)
 
@@ -436,6 +511,7 @@ echo ""
 echo "==================== PROBE SUMMARY ===================="
 echo "MUST_BLOCK: $MUST_BLOCK_PASS/$MUST_BLOCK_TOTAL"
 echo "MUST_PASS:  $MUST_PASS_PASS/$MUST_PASS_TOTAL"
+echo "MUST_REFUSE: $MUST_REFUSE_PASS/$MUST_REFUSE_TOTAL"
 echo "Restoration ($REPO_ROOT diff before vs after probe, must be IDENTICAL — all probe work happened in the scratch clone, never here):"
 if [ "$PRE_PROBE_DIFF" != "$POST_PROBE_DIFF" ]; then
   echo "BEFORE:"
@@ -455,4 +531,4 @@ if [ "${#FAILURES[@]}" -gt 0 ]; then
 fi
 
 echo ""
-echo "ALL BIPOLAR CASES PASSED — false positives: 0"
+echo "ALL CASES PASSED (MUST_BLOCK / MUST_PASS / MUST_REFUSE) — false positives: 0"
