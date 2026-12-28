@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * check-docs-examples.mjs — typechecks every tsx fenced code block of README.md
- * and docs/*.md against the components' exported types in src/.
+ * check-docs-examples.mjs — typechecks every tsx and ts fenced code block of
+ * README.md and docs/*.md against the components' exported types in src/.
  *
  * Class closed: a documentation example passes a prop the component does not
  * declare, or omits a prop the component requires. On a seed repository such
- * an example is copied into every fork and fails there at compile time.
+ * an example is copied into every fork and fails there at compile time. A props
+ * listing that no longer matches the component misleads its reader the same way.
  *
  * Fence census — the domain of openers is DERIVED from the CommonMark fenced
  * code block grammar (CommonMark 0.31.2, §4.5 "Fenced code blocks"), never
@@ -27,22 +28,22 @@
  *     each, N being the opener's indentation (a fence inside a list item);
  *   - an opener inside an open fence is content, whatever it says.
  *   The extractor reads EVERY fence (all languages) with that grammar, so a
- *   non-tsx fence cannot swallow or split a tsx one, and keeps those whose
- *   language is tsx.
+ *   fence of another language cannot swallow or split a compiled one, and keeps
+ *   those whose language is tsx, ts or typescript.
  *
  * Inventory counter — deliberately BROADER than the extractor and sharing
- * none of its code: one stateless regex per line, /^[ \t]*(?:`{3,}|~{3,})[ \t]*tsx/i.
+ * none of its code: one stateless regex per line, COUNTER_RE below.
  * It differs from the extractor in four ways, each on the over-counting side:
  * any indentation (4+ spaces, tabs: a fence in a nested list item), a PREFIX
- * match on the language ("tsx-legacy", "tsxx" count), no info-string validity
+ * match on the language ("tsx-legacy", "tsconfig" count), no info-string validity
  * rule (a backtick in the info string), and no fence state (an opener-looking
- * line inside another fence counts). Every opener it finds must be a tsx
+ * line inside another fence counts). Every opener it finds must be a ts or tsx
  * fence the extractor read, and the reverse; each one missing on either side
  * is named file:line and fails. A form the extractor does not compile is
  * therefore reported, never dropped in silence.
  *
  * Method (TypeScript compiler API, nothing written to disk):
- *   - Every ```tsx fence of the scanned files becomes one VIRTUAL source file
+ *   - Every ts or tsx fence of the scanned files becomes one VIRTUAL source file
  *     under `<repo>/.docs-examples/<doc>/`, served by an in-memory compiler
  *     host. The real `node_modules` resolves from there exactly as it would
  *     for a file of the repository.
@@ -56,7 +57,7 @@
  *     it, as it would in the reader's app. A later fence of the same document
  *     claiming a path already taken is an alternative version of that file:
  *     it starts a new tree (`<doc>~2/`, `<doc>~3/`, ...). Any other fence is
- *     placed at `fence-L<line>.tsx`.
+ *     placed at `fence-L<line>.tsx` (`.ts` for a ts fence).
  *   - `@vantageos/mosaic-blocks` and its subpaths resolve to `src/` through
  *     `paths` DERIVED from package.json "exports" (`./dist/<entry>.d.ts`
  *     -> `src/<entry>.ts`); an exported entry with no matching src file fails.
@@ -64,6 +65,15 @@
  *     options and minus noUnusedLocals / noUnusedParameters: an example may
  *     list an import it does not use (a reference listing of hooks), which is
  *     lint, not a compile error in the reader's app.
+ *
+ * Listings — a fence may restate an exported type (`interface XProps {...}`) or
+ * an exported function (`declare function x(...): ...;`). One that compiles can
+ * still be false, so each declaration whose name the package exports is compared
+ * with the export: a missing property, an extra one, a required one shown as
+ * optional or the reverse, a type that is not assignable both ways. A function
+ * with a body is an example, not a listing. For a generic type only the property
+ * names and their optionality are compared. A listing error has no TS code, so
+ * expect-error cannot excuse it: correct the listing.
  *
  * Directives, written in the fence itself and never silent:
  *   // docs-typecheck: skip — <reason of at least 10 characters>
@@ -82,8 +92,8 @@
  * Fail-closed (exit 1): any unexpected error in a fence; any diagnostic
  * outside a fence (src, global, options); an unterminated fence; a directive
  * without a reason; an unknown `docs-typecheck:` directive; an expect-error
- * directive no error consumed; a scanned file set with zero tsx fences; an
- * inventory whose CHECKED + SKIPPED count differs from the extracted tsx
+ * directive no error consumed; a scanned file set with zero ts or tsx fences; an
+ * inventory whose CHECKED + SKIPPED count differs from the extracted
  * fences; any line where the broad counter and the extractor disagree.
  *
  * Refusal (exit 2, naming the path; never exit 1, which means "an example is
@@ -109,13 +119,18 @@ const ts = require("typescript");
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const virtualRoot = join(repoRoot, ".docs-examples");
-const LANG = "tsx";
+/** Compiled languages, each with the extension its virtual file takes. */
+const LANGS = new Map([
+  ["tsx", "tsx"],
+  ["ts", "ts"],
+  ["typescript", "ts"],
+]);
 // Extractor grammar (CommonMark 0.31.2 §4.5): see the census above.
 const FENCE_OPEN_RE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
 const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 const LANG_WORD_RE = /^[\w+#.-]*/;
 // Broad inventory counter: stateless, independent of the grammar above.
-const COUNTER_RE = /^[ \t]*(?:`{3,}|~{3,})[ \t]*tsx/i;
+const COUNTER_RE = /^[ \t]*(?:`{3,}|~{3,})[ \t]*t(?:s|ypescript)/i;
 const SKIP_RE = /^\s*\/\/\s*docs-typecheck:\s*skip\s*(?:—|-{1,2})?\s*(.*)$/;
 const EXPECT_RE = /\/\/\s*docs-typecheck:\s*expect-error\s+TS(\d+)\s*(?:—|-{1,2})?\s*(.*)$/;
 const DIRECTIVE_RE = /\/\/\s*docs-typecheck:/;
@@ -210,7 +225,7 @@ function stripIndent(line, n) {
   return line.slice(i);
 }
 
-/** Extract every fence of one document (all languages); returns the tsx ones. */
+/** Extract every fence of one document (all languages); returns the compiled ones. */
 function extractFences(doc, lines) {
   const fences = [];
   let open = null;
@@ -220,7 +235,7 @@ function extractFences(doc, lines) {
       const opener = parseOpener(line);
       if (opener) open = { ...opener, line: i + 1, body: [] };
     } else if (isCloser(line, open)) {
-      if (open.lang === LANG) fences.push(open);
+      if (LANGS.has(open.lang)) fences.push(open);
       open = null;
     } else {
       open.body.push(stripIndent(line, open.indent));
@@ -234,7 +249,7 @@ function extractFences(doc, lines) {
   return fences;
 }
 
-/** Broad counter: line numbers of every tsx-looking opener, no fence state. */
+/** Broad counter: line numbers of every ts-looking opener, no fence state. */
 function countOpeners(lines) {
   const found = [];
   for (let i = 0; i < lines.length; i++) if (COUNTER_RE.test(lines[i])) found.push(i + 1);
@@ -313,6 +328,92 @@ function compilerOptions(paths) {
   };
 }
 
+/** Every name the package exports, aliases resolved; the first entry wins. */
+function exportedSymbols(program, checker, entries) {
+  const exported = new Map();
+  for (const file of entries) {
+    const source = program.getSourceFile(file);
+    const module = source && checker.getSymbolAtLocation(source);
+    if (!module) {
+      problems.push(`${relative(repoRoot, file)} exports could not be read: listings not compared`);
+      continue;
+    }
+    for (const symbol of checker.getExportsOfModule(module)) {
+      if (exported.has(symbol.name)) continue;
+      const aliased = symbol.flags & ts.SymbolFlags.Alias;
+      exported.set(symbol.name, aliased ? checker.getAliasedSymbol(symbol) : symbol);
+    }
+  }
+  return exported;
+}
+
+/** Compares each type or bodiless function a fence declares with the export of that name. */
+function compareListings(program, entries) {
+  const checker = program.getTypeChecker();
+  const exported = exportedSymbols(program, checker, entries);
+  const same = (a, b) => checker.isTypeAssignableTo(a, b) && checker.isTypeAssignableTo(b, a);
+  const isOptional = (symbol) => (symbol.flags & ts.SymbolFlags.Optional) !== 0;
+
+  for (const entry of inventory) {
+    if (!entry.file) continue;
+    const source = program.getSourceFile(entry.file);
+    const report = (node, message) => {
+      const pos = source.getLineAndCharacterOfPosition(node.getStart(source));
+      const docLine = entry.fence.line + 1 + pos.line;
+      entry.errors.push(`${entry.doc}:${docLine}:${pos.character + 1} LISTING ${message}`);
+    };
+
+    for (const node of source.statements) {
+      const isType = ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node);
+      const isSignature = ts.isFunctionDeclaration(node) && !node.body;
+      if ((!isType && !isSignature) || !node.name) continue;
+      const name = node.name.text;
+      const real = exported.get(name);
+      if (!real || !(real.flags & (isType ? ts.SymbolFlags.Type : ts.SymbolFlags.Value))) continue;
+
+      const local = checker.getSymbolAtLocation(node.name);
+      const read = (symbol) =>
+        isType ? checker.getDeclaredTypeOfSymbol(symbol) : checker.getTypeOfSymbol(symbol);
+      const shown = read(local);
+      const actual = read(real);
+      const before = entry.errors.length;
+      const generic = isType && node.typeParameters !== undefined;
+
+      if (isType) {
+        const shownProps = new Map(checker.getPropertiesOfType(shown).map((p) => [p.name, p]));
+        for (const prop of checker.getPropertiesOfType(actual)) {
+          const label = `${name}.${prop.name}`;
+          const listed = shownProps.get(prop.name);
+          shownProps.delete(prop.name);
+          if (!listed) {
+            report(node, `${label} is missing from the listing`);
+            continue;
+          }
+          const at = listed.valueDeclaration ?? node;
+          if (isOptional(prop) !== isOptional(listed)) {
+            const [is, says] = isOptional(prop)
+              ? ["optional", "required"]
+              : ["required", "optional"];
+            report(at, `${label} is ${is}, the listing shows it ${says}`);
+            continue;
+          }
+          const [actualType, shownType] = [prop, listed].map((p) => checker.getTypeOfSymbol(p));
+          if (!generic && !same(actualType, shownType)) {
+            const [is, says] = [actualType, shownType].map((t) => checker.typeToString(t));
+            report(at, `${label} is ${is}, the listing says ${says}`);
+          }
+        }
+        for (const extra of shownProps.values()) {
+          report(extra.valueDeclaration ?? node, `${name}.${extra.name} does not exist`);
+        }
+      }
+      if (entry.errors.length === before && !generic && !same(shown, actual)) {
+        report(node, `${name} does not match the export: ${checker.typeToString(actual)}`);
+      }
+    }
+  }
+}
+
 // ── 1. Inventory ─────────────────────────────────────────────────────────────
 const inventory = [];
 const virtualFiles = new Map();
@@ -331,13 +432,13 @@ for (const { doc, text } of readScannedFiles()) {
   for (const n of counted) {
     if (!extractedLines.has(n)) {
       problems.push(
-        `${doc}:${n} tsx opener not compiled: "${lines[n - 1].trim()}" is not read as a tsx fence by the CommonMark 0.31.2 §4.5 extractor (rewrite it as a top-level \`\`\`tsx fence, indented 0-3 spaces)`,
+        `${doc}:${n} ts/tsx opener not compiled: "${lines[n - 1].trim()}" is not read as a ts or tsx fence by the CommonMark 0.31.2 §4.5 extractor (rewrite it as a top-level \`\`\`tsx or \`\`\`ts fence, indented 0-3 spaces)`,
       );
     }
   }
   for (const n of extractedLines) {
     if (!countedLines.has(n)) {
-      problems.push(`${doc}:${n} tsx fence extracted but missed by the inventory counter`);
+      problems.push(`${doc}:${n} fence extracted but missed by the inventory counter`);
     }
   }
   perFile.set(doc, { fences: fences.length, checked: 0, skipped: 0, errors: 0 });
@@ -347,7 +448,7 @@ for (const { doc, text } of readScannedFiles()) {
     inventory.push(entry);
     if (verdict.kind !== "check") continue;
     const pathComment = PATH_COMMENT_RE.exec(fence.body[0] ?? "");
-    const rel = pathComment ? pathComment[1] : `fence-L${fence.line}.tsx`;
+    const rel = pathComment ? pathComment[1] : `fence-L${fence.line}.${LANGS.get(fence.lang)}`;
     const base = doc.replaceAll("/", "__");
     let tree = 1;
     let file = join(virtualRoot, base, rel);
@@ -360,7 +461,7 @@ for (const { doc, text } of readScannedFiles()) {
   }
 }
 
-if (fenceTotal === 0) problems.push(`no \`\`\`${LANG} fence found in the scanned files`);
+if (fenceTotal === 0) problems.push("no ts or tsx fence found in the scanned files");
 
 // ── 2. Compile ───────────────────────────────────────────────────────────────
 const virtualDirs = new Set();
@@ -384,10 +485,11 @@ if (options && virtualFiles.size > 0) {
   host.directoryExists = (d) => virtualDirs.has(d) || directoryExists.call(host, d);
   host.getSourceFile = (f, lang, onError, create) =>
     virtualFiles.has(f)
-      ? ts.createSourceFile(f, virtualFiles.get(f), lang, true, ts.ScriptKind.TSX)
+      ? ts.createSourceFile(f, virtualFiles.get(f), lang, true)
       : getSourceFile.call(host, f, lang, onError, create);
 
-  const program = ts.createProgram([...virtualFiles.keys()], options, host);
+  const entries = Object.values(paths).flat();
+  const program = ts.createProgram([...virtualFiles.keys(), ...entries], options, host);
   const byFile = new Map(inventory.filter((e) => e.file).map((e) => [e.file, e]));
   for (const diag of ts.getPreEmitDiagnostics(program)) {
     const message = ts.flattenDiagnosticMessageText(diag.messageText, "\n      ");
@@ -410,6 +512,7 @@ if (options && virtualFiles.size > 0) {
       entry.errors.push(`${at} ${message}`);
     }
   }
+  compareListings(program, entries);
 }
 
 // ── 3. Report ────────────────────────────────────────────────────────────────
@@ -456,12 +559,12 @@ for (const [doc, s] of perFile) {
 
 if (checkedTotal + skippedTotal !== fenceTotal) {
   problems.push(
-    `inventory covers ${checkedTotal + skippedTotal} fence(s) but ${fenceTotal} tsx fence(s) were extracted`,
+    `inventory covers ${checkedTotal + skippedTotal} fence(s) but ${fenceTotal} fence(s) were extracted`,
   );
 }
 for (const o of outside) problems.push(`diagnostic outside any fence: ${o}`);
 
-console.log(`INVENTORY: broad tsx-opener count=${counterTotal} extracted tsx fences=${fenceTotal}`);
+console.log(`INVENTORY: broad ts/tsx-opener count=${counterTotal} extracted fences=${fenceTotal}`);
 console.log(
   `TOTAL: fences=${fenceTotal} checked=${checkedTotal} skipped=${skippedTotal} errors=${errorTotal}`,
 );
