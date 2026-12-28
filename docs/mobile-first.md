@@ -258,7 +258,7 @@ All three are exported from `@vantageos/mosaic-blocks`.
 | `MosaicAgentList` | `MosaicAgentListDesktop` | `MosaicAgentListMobile` |
 | `MosaicMarketplaceList` | `MosaicMarketplaceListDesktop` | `MosaicMarketplaceListMobile` |
 
-Desktop and Mobile variants share a base `*Props` interface, and each variant may extend it with the props only it reads (e.g. `isLoading?` and `requiredLabel` on `MosaicAgentComposerMobile`, `roleSublabel` on `MosaicAgentComposerDesktop`). The orchestrator takes the union of both, so derive its props type from the component (`ComponentProps<typeof MosaicAgentComposer>`).
+Desktop and Mobile variants share a base `*Props` interface, and each variant may extend it with the props only it reads (e.g. `isLoading?` and `requiredLabel` on `MosaicAgentComposerMobile`, `roleSublabel` on `MosaicAgentComposerDesktop`). The orchestrator takes the union of both, so its props have their own type: `MosaicAgentComposerOrchestratorProps`.
 
 See `docs/anydebate-components-map.md` §4 for the cartographic origin of this pattern.
 
@@ -266,11 +266,12 @@ See `docs/anydebate-components-map.md` §4 for the cartographic origin of this p
 
 ```tsx
 "use client";
-import { type ComponentProps, useState } from "react";
-import { MosaicAgentComposer, MosaicDeviceProvider } from "@vantageos/mosaic-blocks";
-
-// The orchestrator's props: the shared MosaicAgentComposerProps plus each variant's extras.
-type ComposerProps = ComponentProps<typeof MosaicAgentComposer>;
+import { useState } from "react";
+import {
+  MosaicAgentComposer,
+  type MosaicAgentComposerOrchestratorProps,
+  MosaicDeviceProvider,
+} from "@vantageos/mosaic-blocks";
 
 // Every string is host-owned and required: no default, no English fallback.
 const composerLabels = {
@@ -313,7 +314,7 @@ const composerLabels = {
   savingLabel: "Saving…",
   creatingLabel: "Creating…",
   optionalInstructionsHelp: "Optional: Add specific behaviors or constraints for your agent",
-} satisfies Partial<ComposerProps>;
+} satisfies Partial<MosaicAgentComposerOrchestratorProps>;
 
 export function AgentBuilderPage({
   onSave,
@@ -325,7 +326,7 @@ export function AgentBuilderPage({
   const [agentName, setAgentName] = useState("");
   const [customInstructions, setCustomInstructions] = useState("");
 
-  const composerProps: ComposerProps = {
+  const composerProps: MosaicAgentComposerOrchestratorProps = {
     agentName,
     onAgentNameChange: setAgentName,
     customInstructions,
