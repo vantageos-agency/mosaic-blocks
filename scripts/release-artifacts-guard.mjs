@@ -161,15 +161,25 @@ function changedFiles() {
  * @returns {string} the unified diff hunk for that single file
  */
 function diffFor(path) {
-  // The reader below needs git's plain format, whatever the user's configuration.
-  return git(["diff", "--no-color", "--no-ext-diff", `${BASE_REF}...HEAD`, "--", path]);
+  // The reader below needs git's plain format and the file's own text, whatever the
+  // user's configuration or a .gitattributes line in this pull request says.
+  return git([
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--text",
+    `${BASE_REF}...HEAD`,
+    "--",
+    path,
+  ]);
 }
 
 /**
  * Every added (`+`) line's (1-based) new-file line number + text, parsed out
  * of a unified diff hunk for a SINGLE file. Throws when a diff holds no hunk
- * header this parser can read (a binary or `-diff` file, another format): its
- * additions would be hidden otherwise. A change of mode or name alone has no hunk.
+ * header this parser can read (another format): its additions would be hidden
+ * otherwise. A change of mode or name alone has no hunk.
  * @param {string} diffText
  * @returns {Array<{ line: number, text: string }>}
  */
