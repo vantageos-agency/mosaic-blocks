@@ -40,6 +40,32 @@ test("Tab goes from the row's button to its link; Enter follows it and opens no 
   await expect(page.locator("[data-slot='story-panel']")).toHaveText("Open: Invoice 2");
 });
 
+test("Tab goes through every row and out of the table, and back", async ({ page }) => {
+  const focused = () => page.evaluate(() => document.activeElement?.textContent ?? "");
+  const inTable = () =>
+    page.evaluate(() => document.activeElement?.closest("[data-slot='document-table']") != null);
+  await page.getByRole("button", { name: "Invoice 1" }).focus();
+  for (const stop of [
+    "invoice-1.pdf",
+    "Invoice 2",
+    "invoice-2.pdf",
+    "Invoice 3",
+    "invoice-3.pdf",
+  ]) {
+    await page.keyboard.press("Tab");
+    expect(await focused()).toBe(stop);
+  }
+  for (const stop of ["Invoice 3", "invoice-2.pdf"]) {
+    await page.keyboard.press("Shift+Tab");
+    expect(await focused()).toBe(stop);
+  }
+  await page.getByRole("link", { name: "invoice-3.pdf" }).focus();
+  // One stop at most on the grid's own edge, then the page.
+  await page.keyboard.press("Tab");
+  if (await inTable()) await page.keyboard.press("Tab");
+  expect(await inTable()).toBe(false);
+});
+
 test("a click on a badge opens its row, a click on a link does not", async ({ page }) => {
   await page.getByRole("link", { name: "invoice-3.pdf" }).click();
   await expect(page).toHaveURL(/#invoice-3\.pdf$/);

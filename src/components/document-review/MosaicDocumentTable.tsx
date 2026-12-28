@@ -129,9 +129,6 @@ export function MosaicDocumentTable<T>({
           sortable: false,
           filter: false,
           floatingFilter: false,
-          // Tab is the browser's: the grid's own Tab moves between cells, which take no
-          // focus here, and would leave the table without reaching the next button or link.
-          suppressKeyboardEvent: ({ event }) => event.key === "Tab",
           ...(columnIndex === 0 ? { cellRenderer: OpenRowButton } : {}),
           ...(columnIndex > 0 && column.render
             ? {
@@ -168,7 +165,6 @@ export function MosaicDocumentTable<T>({
           getRowId={getRowId}
           onCellClicked={handleCellClicked}
           suppressCellFocus
-          ensureDomOrder
           domLayout="autoHeight"
           onGridSizeChanged={refitColumns}
           messageVide={emptyMessage}
