@@ -20,6 +20,7 @@
 
 import * as React from "react";
 import { MosaicAdaptiveModal } from "../adaptive-modal/MosaicAdaptiveModal.js";
+import { ActionMenuItem, ActionMenuList, useActionMenu } from "../dropdown-menu/action-menu.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
 
@@ -490,17 +491,7 @@ function ModuleItemCard({
   editItemLabel: string;
   deleteItemLabel: string;
 }) {
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    if (!menuOpen) return;
-    const h = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [menuOpen]);
+  const menu = useActionMenu();
 
   return (
     <div className="group relative rounded-lg border border-border bg-card p-4 hover:shadow-sm transition-shadow">
@@ -534,44 +525,39 @@ function ModuleItemCard({
         </div>
 
         {item.isCustom && (
-          <div ref={menuRef} className="relative shrink-0">
+          <div {...menu.containerProps} className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setMenuOpen((v) => !v)}
+              {...menu.triggerProps}
               className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring opacity-0 group-hover:opacity-100 transition-opacity"
               aria-label={itemActionsAriaLabel}
-              aria-haspopup="menu"
             >
               <MoreVertIcon />
             </button>
-            {menuOpen && (
-              <div
-                role="menu"
+            {menu.open && (
+              <ActionMenuList
+                menu={menu}
                 className="absolute right-0 top-full z-50 mt-1 min-w-[120px] rounded-md border border-border bg-popover py-1 shadow-md"
               >
-                <button
+                <ActionMenuItem
                   type="button"
+                  value="edit"
                   role="menuitem"
-                  onClick={() => {
-                    onEdit(item);
-                    setMenuOpen(false);
-                  }}
+                  onClick={() => menu.select(() => onEdit(item))}
                   className="flex w-full items-center px-3 py-2 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
                 >
                   {editItemLabel}
-                </button>
-                <button
+                </ActionMenuItem>
+                <ActionMenuItem
                   type="button"
+                  value="delete"
                   role="menuitem"
-                  onClick={() => {
-                    onDelete(item.id);
-                    setMenuOpen(false);
-                  }}
+                  onClick={() => menu.select(() => onDelete(item.id))}
                   className="flex w-full items-center px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
                 >
                   {deleteItemLabel}
-                </button>
-              </div>
+                </ActionMenuItem>
+              </ActionMenuList>
             )}
           </div>
         )}

@@ -22,6 +22,7 @@
 import * as React from "react";
 import { MosaicAdaptiveModal } from "../adaptive-modal/MosaicAdaptiveModal.js";
 import { useDevice } from "../device-provider/MosaicDeviceProvider.js";
+import { ActionMenuItem, ActionMenuList, useActionMenu } from "../dropdown-menu/action-menu.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
 
@@ -617,18 +618,8 @@ function MemberRow({
   joinedLabel: (date: string) => string;
   makeRoleLabel: (roleLabel: string) => string;
 }) {
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
+  const menu = useActionMenu();
   const isSelf = member.id === currentUserId;
-
-  React.useEffect(() => {
-    if (!menuOpen) return;
-    const h = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [menuOpen]);
 
   const initials = member.name
     .split(" ")
@@ -670,10 +661,10 @@ function MemberRow({
         description={roleDescriptions[member.role]}
       />
       {!isSelf && (onChangeRole || onRemoveMember) && (
-        <div ref={menuRef} className="relative shrink-0">
+        <div {...menu.containerProps} className="relative shrink-0">
           <button
             type="button"
-            onClick={() => setMenuOpen((v) => !v)}
+            {...menu.triggerProps}
             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={memberActionsAriaLabel}
           >
@@ -694,43 +685,39 @@ function MemberRow({
               <circle cx="12" cy="19" r="1" />
             </svg>
           </button>
-          {menuOpen && (
-            <div
-              role="menu"
+          {menu.open && (
+            <ActionMenuList
+              menu={menu}
               className="absolute right-0 top-full z-50 mt-1 min-w-[160px] rounded-md border border-border bg-popover py-1 shadow-md"
             >
               {onChangeRole &&
                 roles?.map(
                   (r) =>
                     r.value !== member.role && (
-                      <button
+                      <ActionMenuItem
                         key={r.value}
+                        value={`role:${r.value}`}
                         type="button"
                         role="menuitem"
-                        onClick={() => {
-                          onChangeRole(member.id, r.value);
-                          setMenuOpen(false);
-                        }}
+                        onClick={() => menu.select(() => onChangeRole(member.id, r.value))}
                         className="flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
                       >
                         {makeRoleLabel(r.label)}
-                      </button>
+                      </ActionMenuItem>
                     ),
                 )}
               {onRemoveMember && (
-                <button
+                <ActionMenuItem
                   type="button"
+                  value="remove"
                   role="menuitem"
-                  onClick={() => {
-                    onRemoveMember(member.id);
-                    setMenuOpen(false);
-                  }}
+                  onClick={() => menu.select(() => onRemoveMember(member.id))}
                   className="flex w-full items-center px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
                 >
                   {removeMemberLabel}
-                </button>
+                </ActionMenuItem>
               )}
-            </div>
+            </ActionMenuList>
           )}
         </div>
       )}

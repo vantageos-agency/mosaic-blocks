@@ -924,11 +924,21 @@
       "title": "MosaicDropdownMenu",
       "description": "Dropdown menu built on @base-ui/react/menu: Trigger + items + separators. Keyboard nav, focus-visible. data-slot=\"dropdown-menu\".",
       "dependencies": [
-        "@base-ui/react"
+        "@base-ui/react",
+        "@ui-sdk/core",
+        "@ui-sdk/react"
       ],
       "files": [
         {
           "path": "src/components/dropdown-menu/MosaicDropdownMenu.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/dropdown-menu/action-menu.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/dropdown-menu/menu-navigation.primitive.ts",
           "type": "registry:ui"
         }
       ]
@@ -1698,17 +1708,10 @@
       "type": "registry:ui",
       "title": "MosaicQuickActionsMenu",
       "description": "Generic + button dropdown for quick actions. Items with icon + label + separator. Custom link renderer prop.",
-      "dependencies": [
-        "@ui-sdk/core",
-        "@ui-sdk/react"
-      ],
+      "dependencies": [],
       "files": [
         {
           "path": "src/components/quick-actions-menu/MosaicQuickActionsMenu.tsx",
-          "type": "registry:ui"
-        },
-        {
-          "path": "src/components/quick-actions-menu/menu-navigation.primitive.ts",
           "type": "registry:ui"
         }
       ]

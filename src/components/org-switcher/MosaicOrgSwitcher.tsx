@@ -15,6 +15,7 @@
  */
 
 import * as React from "react";
+import { ActionMenuItem, ActionMenuList, useActionMenu } from "../dropdown-menu/action-menu.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
 
@@ -121,19 +122,9 @@ export function MosaicOrgSwitcher({
   noOrgSelectedLabel,
   className,
 }: MosaicOrgSwitcherProps) {
-  const [open, setOpen] = React.useState(false);
-  const ref = React.useRef<HTMLDivElement>(null);
+  const menu = useActionMenu();
 
   const currentOrg = organizations.find((o) => o.id === currentOrgId) ?? organizations[0];
-
-  React.useEffect(() => {
-    if (!open) return;
-    const h = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [open]);
 
   if (!currentOrg && organizations.length === 0 && !onCreateOrg) return null;
 
@@ -147,18 +138,16 @@ export function MosaicOrgSwitcher({
       .toUpperCase() ?? "?";
 
   return (
-    <div ref={ref} data-slot="org-switcher" className={cn("relative", className)}>
+    <div {...menu.containerProps} data-slot="org-switcher" className={cn("relative", className)}>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        {...menu.triggerProps}
         className={cn(
           "inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5",
           "text-sm font-medium text-foreground",
           "hover:bg-accent hover:text-accent-foreground",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         )}
-        aria-haspopup="menu"
-        aria-expanded={open}
       >
         <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-primary text-[10px] font-bold text-primary-foreground overflow-hidden">
           {currentOrg?.avatarUrl ? (
@@ -175,9 +164,9 @@ export function MosaicOrgSwitcher({
         <ChevronDownIcon />
       </button>
 
-      {open && (
-        <div
-          role="menu"
+      {menu.open && (
+        <ActionMenuList
+          menu={menu}
           aria-label={triggerAriaLabel}
           className={cn(
             "absolute left-0 top-full z-50 mt-1 min-w-[200px] rounded-md border border-border",
@@ -185,22 +174,23 @@ export function MosaicOrgSwitcher({
           )}
         >
           {organizations.map((org) => (
-            <button
+            <ActionMenuItem
               key={org.id}
+              value={`org:${org.id}`}
               type="button"
               role="menuitem"
               aria-current={org.id === currentOrgId ? "true" : undefined}
-              onClick={() => {
-                onSelectOrg?.(org.id);
-                setOpen(false);
-              }}
+              onClick={() => menu.select(() => onSelectOrg?.(org.id))}
               className={cn(
                 "flex w-full items-center gap-2.5 px-3 py-2 text-sm text-foreground",
                 "hover:bg-accent hover:text-accent-foreground",
                 org.id === currentOrgId && "bg-primary/10 text-primary",
               )}
             >
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-bold text-muted-foreground overflow-hidden">
+              <span
+                aria-hidden="true"
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-bold text-muted-foreground overflow-hidden"
+              >
                 {org.avatarUrl ? (
                   <img src={org.avatarUrl} alt={org.name} className="h-full w-full object-cover" />
                 ) : (
@@ -209,26 +199,25 @@ export function MosaicOrgSwitcher({
               </span>
               <span className="flex-1 truncate">{org.name}</span>
               {org.id === currentOrgId && <CheckIcon />}
-            </button>
+            </ActionMenuItem>
           ))}
 
           {onCreateOrg && (
             <>
               {organizations.length > 0 && <div className="my-1 border-t border-border" />}
-              <button
+              <ActionMenuItem
+                value="create-org"
                 type="button"
-                onClick={() => {
-                  onCreateOrg();
-                  setOpen(false);
-                }}
+                role="menuitem"
+                onClick={() => menu.select(onCreateOrg)}
                 className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
               >
                 <PlusIcon />
                 {createOrgLabel}
-              </button>
+              </ActionMenuItem>
             </>
           )}
-        </div>
+        </ActionMenuList>
       )}
     </div>
   );

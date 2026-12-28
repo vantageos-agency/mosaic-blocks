@@ -74,7 +74,8 @@
  * />
  */
 
-import * as React from "react";
+import type * as React from "react";
+import { ActionMenuItem, ActionMenuList, useActionMenu } from "../dropdown-menu/action-menu.js";
 import {
   memoryActionsMenuTriggerVariants,
   memoryCardVariants,
@@ -334,72 +335,54 @@ export function MosaicMemoryCard(props: MosaicMemoryCardProps) {
     ref,
   } = props;
   const variant = props.variant ?? "detailed";
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
+  const menu = useActionMenu();
   const SourceIcon = SOURCE_ICONS[memory.source];
-
-  React.useEffect(() => {
-    if (!menuOpen) return;
-    const handler = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [menuOpen]);
 
   const visibleTags = memory.tags.slice(0, MAX_VISIBLE_TAGS);
   const hiddenTagCount = memory.tags.length - visibleTags.length;
 
   const actionsMenu = (
-    <div ref={menuRef} className="relative shrink-0">
+    <div {...menu.containerProps} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setMenuOpen((open) => !open)}
+        {...menu.triggerProps}
         aria-label={moreActionsLabel}
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
         className={cn(memoryActionsMenuTriggerVariants({ variant }))}
       >
         <MoreVertIcon />
       </button>
 
-      {menuOpen && (
-        <div
-          role="menu"
+      {menu.open && (
+        <ActionMenuList
+          menu={menu}
           className={cn(
             "absolute right-0 top-full z-50 mt-1 min-w-[140px] rounded-md border border-border",
             "bg-popover py-1 shadow-md",
           )}
         >
           {onEdit && (
-            <button
+            <ActionMenuItem
               type="button"
+              value="edit"
               role="menuitem"
-              onClick={() => {
-                onEdit(memory);
-                setMenuOpen(false);
-              }}
+              onClick={() => menu.select(() => onEdit(memory))}
               className="flex w-full items-center px-3 py-2 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
             >
               {editLabel}
-            </button>
+            </ActionMenuItem>
           )}
           {onDelete && (
-            <button
+            <ActionMenuItem
               type="button"
+              value="delete"
               role="menuitem"
-              onClick={() => {
-                onDelete(memory.id);
-                setMenuOpen(false);
-              }}
+              onClick={() => menu.select(() => onDelete(memory.id))}
               className="flex w-full items-center px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
             >
               {deleteLabel}
-            </button>
+            </ActionMenuItem>
           )}
-        </div>
+        </ActionMenuList>
       )}
     </div>
   );

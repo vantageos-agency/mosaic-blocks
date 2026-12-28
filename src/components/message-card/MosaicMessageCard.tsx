@@ -16,6 +16,7 @@
  */
 
 import * as React from "react";
+import { ActionMenuItem, ActionMenuList, useActionMenu } from "../dropdown-menu/action-menu.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
 
@@ -295,8 +296,7 @@ export function MosaicMessageCard({
   const [dislikes, setDislikes] = React.useState(message.reactions?.dislikes ?? 0);
   const [hasLiked, setHasLiked] = React.useState(false);
   const [hasDisliked, setHasDisliked] = React.useState(false);
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
+  const menu = useActionMenu();
 
   const initials = message.sender.name
     .split(" ")
@@ -345,15 +345,6 @@ export function MosaicMessageCard({
     navigator.clipboard.writeText(message.content).catch(() => null);
     onCopy?.(message.id, message.content);
   };
-
-  React.useEffect(() => {
-    if (!menuOpen) return;
-    const h = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [menuOpen]);
 
   return (
     <div
@@ -487,58 +478,51 @@ export function MosaicMessageCard({
               </button>
 
               {/* More menu */}
-              <div ref={menuRef} className="relative">
+              <div {...menu.containerProps} className="relative">
                 <button
                   type="button"
-                  onClick={() => setMenuOpen((v) => !v)}
+                  {...menu.triggerProps}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   aria-label={moreOptionsAriaLabel}
-                  aria-haspopup="menu"
                 >
                   {icons.more}
                 </button>
-                {menuOpen && (
-                  <div
-                    role="menu"
+                {menu.open && (
+                  <ActionMenuList
+                    menu={menu}
                     className="absolute right-0 top-full z-50 mt-1 min-w-[140px] rounded-md border border-border bg-popover py-1 shadow-md"
                   >
-                    <button
+                    <ActionMenuItem
                       type="button"
+                      value="copy"
                       role="menuitem"
-                      onClick={() => {
-                        handleCopy();
-                        setMenuOpen(false);
-                      }}
+                      onClick={() => menu.select(handleCopy)}
                       className="flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
                     >
                       {icons.copy}
                       {copyMessageLabel}
-                    </button>
-                    <button
+                    </ActionMenuItem>
+                    <ActionMenuItem
                       type="button"
+                      value="reply"
                       role="menuitem"
-                      onClick={() => {
-                        onReply?.(message.id);
-                        setMenuOpen(false);
-                      }}
+                      onClick={() => menu.select(() => onReply?.(message.id))}
                       className="flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
                     >
                       {icons.reply}
                       {replyLabel}
-                    </button>
-                    <button
+                    </ActionMenuItem>
+                    <ActionMenuItem
                       type="button"
+                      value="bookmark"
                       role="menuitem"
-                      onClick={() => {
-                        handleBookmark();
-                        setMenuOpen(false);
-                      }}
+                      onClick={() => menu.select(handleBookmark)}
                       className="flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
                     >
                       {icons.bookmark}
                       {bookmarked ? removeBookmarkLabel : bookmarkLabel}
-                    </button>
-                  </div>
+                    </ActionMenuItem>
+                  </ActionMenuList>
                 )}
               </div>
             </div>

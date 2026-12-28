@@ -9,6 +9,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — the action menus of six blocks work from the keyboard (unreleased)
+
+- **`MosaicAgentCard`**, **`MosaicMemoryCard`**, **`MosaicMessageCard`**, **`MosaicModuleLibrary`**, **`MosaicMemberList`** (in `MosaicOrgPanel`) and **`MosaicOrgSwitcher`**: their dropdown menu had no keyboard navigation. They now behave like `MosaicQuickActionsMenu`: opening moves focus to the first item, Up/Down move and wrap, Home/End jump to the ends, typing a character jumps to the next item whose label starts with it, Escape closes and returns focus to the trigger, and Tab closes the menu and moves on. A disabled item is passed over.
+- When an item is activated, focus returns to the trigger before the host callback is called, so it is not lost, and a dialog the callback opens can give it back. Callbacks and their arguments are unchanged.
+- **`MosaicOrgSwitcher`**: the "create organization" action is now a `menuitem` of the menu, and the avatar beside each name is hidden from assistive technology, so an item is named by the organization's name alone.
+- The triggers of all six carry `aria-haspopup="menu"` and `aria-expanded`.
+- **`MosaicQuickActionsMenu`** shares the same code: Tab now closes its menu, activating a button item returns focus to the trigger, and Escape no longer reaches a key listener around the menu (before, a surrounding panel that closes on Escape received it too).
+- Registry (shadcn install): the shared menu code ships with the `mosaic-dropdown-menu` item, which these items now depend on. No public prop or export changes.
+
 ### Fixed — `MosaicStepPipeline` keeps every name inside a 320 px screen (unreleased)
 
 - **`MosaicStepPipeline`** (horizontal): in a dialog on a 320 px phone, the name of the last of four steps went past the edge. Under 360 px wide the lines may now get shorter and the names use the small text size. Nothing changes from 360 px up, nor in `vertical` and `segments`.
