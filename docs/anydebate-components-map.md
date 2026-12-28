@@ -88,6 +88,8 @@ All `components/<feature>/` top-level folders from the `dev` branch tree, classi
 - **What it does:** CSS grid wrapper that reads `isMobile/isTablet/isDesktop` from `useDevice` and applies `grid-cols-{n}` dynamically.
 - **Key props/API:**
   ```ts
+  import type { ReactNode } from "react";
+
   interface AdaptiveGridProps {
     children: ReactNode;
     className?: string;
@@ -107,6 +109,8 @@ All `components/<feature>/` top-level folders from the `dev` branch tree, classi
 - **What it does:** Renders a `<Dialog>` (Radix) on desktop and `<Drawer>` (Radix via Vaul) on mobile. Single unified API; device detection is internal.
 - **Key props/API:**
   ```ts
+  import type { ReactNode } from "react";
+
   interface AdaptiveModalProps {
     isOpen: boolean;
     onClose: () => void;
@@ -127,6 +131,8 @@ All `components/<feature>/` top-level folders from the `dev` branch tree, classi
 - **What it does:** On desktop → shadcn `<Tabs>` strip. On mobile → accordion-style collapsible list with step indicators (number + check icon), expand/collapse state.
 - **Key props/API:**
   ```ts
+  import type { ReactNode } from "react";
+
   interface NavigationItem {
     id: string; title: string;
     duration?: number; isComplete?: boolean; children?: ReactNode;
@@ -150,6 +156,8 @@ All `components/<feature>/` top-level folders from the `dev` branch tree, classi
 - **What it does:** Full app shell: sticky header with breadcrumbs, action slot, mobile hamburger; desktop sidebar always visible; mobile sidebar opens in an AdaptiveModal drawer. Accepts `title`, `subtitle`, `breadcrumbs[]`, `actions` slot.
 - **Key props/API:**
   ```ts
+  import type { ReactNode } from "react";
+
   interface DashboardLayoutProps {
     children: ReactNode;
     title?: string;
@@ -187,6 +195,8 @@ All `components/<feature>/` top-level folders from the `dev` branch tree, classi
 - **What it does:** Grid of action cards, each with: icon, title, description, accent color class (6 presets: yellow/blue/green/purple/orange/cyan + gray), hover scale, framer-motion stagger entrance, Link wrapper.
 - **Key props/API (as extracted from the inline array pattern):**
   ```ts
+  import type { LucideIcon } from "lucide-react";
+
   interface QuickActionItem {
     title: string;
     description: string;

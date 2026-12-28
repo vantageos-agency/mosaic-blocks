@@ -193,11 +193,19 @@ interface MosaicSignInLayoutProps {
   clerkSignIn: React.ComponentType<{
     appearance?: Record<string, unknown>;
     signUpUrl?: string;
+    signInUrl?: string;
     fallbackRedirectUrl?: string;
+    forceRedirectUrl?: string;
+    routing?: "hash" | "path" | "virtual";
+    path?: string;
     [key: string]: unknown;
   }>;
   signUpUrl?: string;
+  signInUrl?: string;
   afterSignInUrl?: string;
+  forceRedirectUrl?: string;
+  routing?: "hash" | "path" | "virtual";
+  path?: string;
   headline?: string;
   subheadline?: string;
   className?: string;
@@ -215,11 +223,19 @@ interface MosaicSignUpLayoutProps {
   clerkSignUp: React.ComponentType<{
     appearance?: Record<string, unknown>;
     signInUrl?: string;
+    signUpUrl?: string;
     fallbackRedirectUrl?: string;
+    forceRedirectUrl?: string;
+    routing?: "hash" | "path" | "virtual";
+    path?: string;
     [key: string]: unknown;
   }>;
   signInUrl?: string;
+  signUpUrl?: string;
   afterSignUpUrl?: string;
+  forceRedirectUrl?: string;
+  routing?: "hash" | "path" | "virtual";
+  path?: string;
   headline?: string;
   subheadline?: string;
   className?: string;
@@ -238,20 +254,25 @@ These are two distinct components with different data sources:
 | **Clerk component** | `OrganizationSwitcher` injected via `clerkOrgSwitcher` prop | N/A |
 
 ```ts
+import type { MosaicOrg } from "@vantageos/mosaic-blocks";
+
 // MosaicClerkOrgSwitcher props
 interface MosaicClerkOrgSwitcherProps {
   clerkOrgSwitcher: React.ComponentType<{
     appearance?: Record<string, unknown>;
     afterCreateOrganizationUrl?: string;
     afterSelectOrganizationUrl?: string;
+    afterSelectPersonalUrl?: string;
     afterLeaveOrganizationUrl?: string;
     hidePersonal?: boolean;
     [key: string]: unknown;
   }>;
   afterCreateOrganizationUrl?: string;
   afterSelectOrganizationUrl?: string;
+  afterSelectPersonalUrl?: string;
   afterLeaveOrganizationUrl?: string;
   hidePersonal?: boolean;
+  "data-testid"?: string;
   className?: string;
 }
 
@@ -261,7 +282,9 @@ interface MosaicOrgSwitcherProps {
   currentOrgId?: string;
   onSelectOrg?: (orgId: string) => void;
   onCreateOrg?: () => void;
-  createOrgLabel?: string;
+  createOrgLabel: string;
+  triggerAriaLabel: string;       // accessible name of the trigger
+  noOrgSelectedLabel: string;     // shown when no organization is selected
   className?: string;
 }
 ```
@@ -377,15 +400,20 @@ const { workspaceId } = useEffectiveWorkspaceId();
 A pure async function (not a React component) for use in Next.js App Router API route handlers. Verifies Clerk webhook signatures via `svix`, then dispatches events to your callbacks.
 
 ```ts
-type MosaicClerkWebhookHandlerOptions = {
+import type { MosaicClerkMembership, MosaicClerkOrganization } from "@vantageos/mosaic-blocks";
+
+interface MosaicClerkWebhookHandlerOptions {
   webhookSecret: string;
   onOrganizationCreated?: (org: MosaicClerkOrganization) => Promise<void> | void;
   onMembershipCreated?: (data: MosaicClerkMembership) => Promise<void> | void;
   onMembershipDeleted?: (data: MosaicClerkMembership) => Promise<void> | void;
-};
+}
 
 // Returns Promise<Response> — compatible with Next.js App Router route handlers
-MosaicClerkWebhookHandler(req: Request, options: MosaicClerkWebhookHandlerOptions): Promise<Response>
+declare function MosaicClerkWebhookHandler(
+  req: Request,
+  options: MosaicClerkWebhookHandlerOptions,
+): Promise<Response>;
 ```
 
 **Events handled:**

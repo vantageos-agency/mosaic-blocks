@@ -9,6 +9,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed — the documentation's type listings match the components (unreleased)
+
+- **`docs/auth.md`**: `MosaicOrgSwitcherProps` left out two required labels, `triggerAriaLabel` and `noOrgSelectedLabel`, and showed `createOrgLabel` as optional. The listings of `MosaicSignInLayoutProps`, `MosaicSignUpLayoutProps` and `MosaicClerkOrgSwitcherProps` lacked optional props. All now match.
+- **`MosaicAgentComposerOrchestratorProps`**, the props type of `MosaicAgentComposer`, is exported from the root entry.
+- **README**: the package does not ship bilingual text. Every text is a prop you supply; `@vantageos/mosaic-i18n` is a separate, optional package.
+- `pnpm docs:examples` now also compiles `ts` and `typescript` blocks, and compares each listing of an exported type or function with the export.
+
 ### Fixed — the action menus of six blocks work from the keyboard (unreleased)
 
 - **`MosaicAgentCard`**, **`MosaicMemoryCard`**, **`MosaicMessageCard`**, **`MosaicModuleLibrary`**, **`MosaicMemberList`** (in `MosaicOrgPanel`) and **`MosaicOrgSwitcher`**: their dropdown menu had no keyboard navigation. They now behave like `MosaicQuickActionsMenu`: opening moves focus to the first item, Up/Down move and wrap, Home/End jump to the ends, typing a character jumps to the next item whose label starts with it, Escape closes and returns focus to the trigger, and Tab closes the menu and moves on. A disabled item is passed over.

@@ -372,6 +372,7 @@ export { MosaicAgentComposerMobile } from "./components/agent-composer/MosaicAge
 export type {
   MosaicAgentComposerProps,
   MosaicAgentComposerDesktopProps,
+  MosaicAgentComposerOrchestratorProps,
   MosaicComposerModule,
   MosaicComposerModel,
 } from "./components/agent-composer/MosaicAgentComposer.js";
