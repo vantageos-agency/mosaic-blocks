@@ -62,6 +62,8 @@ export interface GrilleRegistreProps<T> {
   tooltipShowDelay?: number;
   /** false lets a cell take keyboard focus (needed for in-grid edit). */
   suppressCellFocus?: boolean;
+  /** Keeps rows and cells in the DOM in the order shown, so Tab follows what is seen. */
+  ensureDomOrder?: boolean;
   /** A cell click, e.g. to open a row's detail panel. */
   onCellClicked?: (e: CellClickedEvent<T>) => void;
   /** Fixed row height; set when a cell carries a tall control (a row action). */
@@ -114,6 +116,7 @@ export function GrilleRegistre<T>({
   getRowStyle,
   tooltipShowDelay,
   suppressCellFocus,
+  ensureDomOrder,
   onCellClicked,
   rowHeight,
   domLayout,
@@ -226,6 +229,7 @@ export function GrilleRegistre<T>({
         getRowStyle={getRowStyle}
         tooltipShowDelay={tooltipShowDelay}
         suppressCellFocus={suppressCellFocus}
+        ensureDomOrder={ensureDomOrder}
         rowHeight={rowHeight}
         domLayout={domLayout}
         onGridSizeChanged={onGridSizeChanged}

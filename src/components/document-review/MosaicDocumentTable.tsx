@@ -15,7 +15,8 @@
  * `<button>` (keyboard + assistive tech), and a click on any cell of a row —
  * the button's keyboard activation arrives as a click — is resolved to its row
  * through the grid's `onCellClicked`, one path for both. Grid cells take no focus
- * of their own (`suppressCellFocus`), so each row's button is its keyboard stop.
+ * of their own (`suppressCellFocus`), so Tab goes from one row's button to the next,
+ * through the controls a rendered cell holds.
  *
  * Rich cells: a column's `render` fills its cells (a badge, a link) in place of the
  * accessor's text, except in the first visible column, whose cell is the button above.
@@ -128,6 +129,9 @@ export function MosaicDocumentTable<T>({
           sortable: false,
           filter: false,
           floatingFilter: false,
+          // Tab is the browser's: the grid's own Tab moves between cells, which take no
+          // focus here, and would leave the table without reaching the next button or link.
+          suppressKeyboardEvent: ({ event }) => event.key === "Tab",
           ...(columnIndex === 0 ? { cellRenderer: OpenRowButton } : {}),
           ...(columnIndex > 0 && column.render
             ? {
@@ -164,6 +168,7 @@ export function MosaicDocumentTable<T>({
           getRowId={getRowId}
           onCellClicked={handleCellClicked}
           suppressCellFocus
+          ensureDomOrder
           domLayout="autoHeight"
           onGridSizeChanged={refitColumns}
           messageVide={emptyMessage}
