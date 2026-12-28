@@ -16,6 +16,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`MosaicOrgSwitcher`**: the "create organization" action is now a `menuitem` of the menu, and the avatar beside each name is hidden from assistive technology, so an item is named by the organization's name alone.
 - The triggers of all six carry `aria-haspopup="menu"` and `aria-expanded`.
 - **`MosaicQuickActionsMenu`** shares the same code: Tab now closes its menu, activating a button item returns focus to the trigger, and Escape no longer reaches a key listener around the menu (before, a surrounding panel that closes on Escape received it too).
+- **Controls revealed by hover** now show from the keyboard too: the item-actions trigger of **`MosaicModuleLibrary`** shows when focused and while its menu is open, and always on touch screens; the remove button of **`MosaicQuickAgentSelector`** shows when focused. With a hovering pointer nothing changes at rest.
+- Tests: real-browser spec `e2e/action-menus.spec.ts`.
 - Registry (shadcn install): the shared menu code ships with the `mosaic-dropdown-menu` item, which these items now depend on. No public prop or export changes.
 
 ### Fixed — `MosaicStepPipeline` keeps every name inside a 320 px screen (unreleased)

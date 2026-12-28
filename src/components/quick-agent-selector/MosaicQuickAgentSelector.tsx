@@ -285,7 +285,9 @@ export function MosaicQuickAgentSelector({
                 "inline-flex h-4 w-4 items-center justify-center rounded",
                 "text-muted-foreground hover:text-foreground",
                 "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                isMobile ? "opacity-100" : "opacity-0 transition-opacity group-hover:opacity-100",
+                isMobile
+                  ? "opacity-100"
+                  : "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100",
               )}
               aria-label={removeAgentAriaLabel(agent.name)}
             >
