@@ -17,13 +17,17 @@
  * through the grid's `onCellClicked`, one path for both. Grid cells take no focus
  * of their own (`suppressCellFocus`), so each row's button is its keyboard stop.
  *
+ * Rich cells: a column's `render` fills its cells (a badge, a link) in place of the
+ * accessor's text, except in the first visible column, whose cell is the button above.
+ * A click on a control inside a rendered cell is that control's, not a row selection.
+ *
  * Sorting and filtering are off on every column: the table keeps the host's row
  * order, which is also the order prev/next navigation walks (`orderedRowIds`).
  */
 import type { CellClickedEvent, ColDef, ICellRendererParams } from "ag-grid-community";
 import { createContext, useContext, useMemo, useState } from "react";
 import type * as React from "react";
-import { GrilleRegistre } from "../registre/GrilleRegistre.js";
+import { CONTROLE_INTERNE, GrilleRegistre } from "../registre/GrilleRegistre.js";
 import { refitColumns } from "../registre/grid-theme.js";
 import {
   type ColumnVisibility,
@@ -79,6 +83,14 @@ function OpenRowButton({ value, node }: ICellRendererParams) {
   );
 }
 
+interface RichCellParams<T> extends ICellRendererParams<T> {
+  render: (row: T) => React.ReactNode;
+}
+
+function RichCell<T>({ data, render }: RichCellParams<T>) {
+  return <span data-slot="document-table-cell">{data === undefined ? null : render(data)}</span>;
+}
+
 export function MosaicDocumentTable<T>({
   columns,
   rows,
@@ -117,13 +129,26 @@ export function MosaicDocumentTable<T>({
           filter: false,
           floatingFilter: false,
           ...(columnIndex === 0 ? { cellRenderer: OpenRowButton } : {}),
+          ...(columnIndex > 0 && column.render
+            ? {
+                cellRenderer: RichCell<T>,
+                cellRendererParams: { render: column.render },
+                // The cell may show more of the row than its accessor reads: a new row
+                // object always redraws it, even when the accessor's value is the same.
+                equals: () => false,
+              }
+            : {}),
         }),
       ),
     [columns, columnVisibility],
   );
 
   function handleCellClicked(event: CellClickedEvent<T>) {
-    if (event.data !== undefined) select(getRowId(event.data));
+    if (event.data === undefined) return;
+    const target = event.event?.target as Element | null | undefined;
+    const control = target?.closest?.(CONTROLE_INTERNE);
+    if (control?.closest("[data-slot='document-table-cell']")) return;
+    select(getRowId(event.data));
   }
 
   const orderedRowIds = rows.map(getRowId);

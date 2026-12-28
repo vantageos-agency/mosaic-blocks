@@ -8,6 +8,7 @@
  * Plus: column visibility from the model, prev/next navigation, provenance label.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type * as React from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MosaicDocumentCriteriaPanel } from "./MosaicDocumentCriteriaPanel.js";
 import type {
@@ -371,5 +372,72 @@ describe("MosaicDocumentTable", () => {
     const message = await screen.findByText("nothing");
     expect(container.querySelector(".ag-root-wrapper")).not.toBeNull();
     expect(message.closest(".ag-root-wrapper")).not.toBeNull();
+  });
+
+  describe("a column with render", () => {
+    const rich: ReviewColumn<ReviewRow>[] = [
+      { ...(columns[0] as ReviewColumn<ReviewRow>), render: () => <a href="/first">first link</a> },
+      {
+        ...(columns[2] as ReviewColumn<ReviewRow>),
+        render: (r) => (
+          <>
+            <em>{`badge ${r.values.gamma}`}</em>
+            <a href={`/file/${r.id}`}>{`file ${r.values.beta}`}</a>
+          </>
+        ),
+      },
+      { id: "delta", label: "Delta", defaultVisible: true, accessor: (r) => `plain ${r.id}` },
+    ];
+    const table = (props: Partial<React.ComponentProps<typeof MosaicDocumentTable<ReviewRow>>>) => (
+      <MosaicDocumentTable
+        columns={rich}
+        rows={rows}
+        getRowId={(r) => r.id}
+        emptyMessage="nothing"
+        {...props}
+      />
+    );
+
+    it("shows what render returns, and the accessor's text in a column without it", async () => {
+      const { container } = render(table({}));
+      await settled(container, rows.length);
+      expect(screen.getByText("badge g2").tagName).toBe("EM");
+      expect(screen.getByRole("link", { name: "file b2" }).getAttribute("href")).toBe("/file/r2");
+      expect(screen.queryByText("g2")).toBeNull();
+      expect(screen.getByText("plain r2")).toBeTruthy();
+    });
+
+    it("the first visible column stays the button that opens the row", async () => {
+      const { container, rerender } = render(table({}));
+      await settled(container, rows.length);
+      expect(firstColumnTexts(container)).toEqual(["a1", "a2", "a3"]);
+      expect(screen.queryByRole("link", { name: "first link" })).toBeNull();
+      rerender(table({ columnVisibility: { alpha: false } }));
+      await waitFor(() => expect(firstColumnTexts(container)).toEqual(["g1", "g2", "g3"]));
+      expect(screen.queryByRole("link", { name: "file b2" })).toBeNull();
+    });
+
+    it("a click on the cell selects the row, a click on a control inside it does not", async () => {
+      const onSelectedRowChange = vi.fn();
+      const { container } = render(table({ onSelectedRowChange }));
+      await settled(container, rows.length);
+      fireEvent.click(screen.getByRole("link", { name: "file b1" }));
+      fireEvent.click(screen.getByText("badge g3"));
+      await waitFor(() => expect(onSelectedRowChange).toHaveBeenCalled());
+      expect(onSelectedRowChange.mock.calls).toEqual([["r3"]]);
+    });
+
+    it("redraws when the row changes under the same accessor value, or when render changes", async () => {
+      const { container, rerender } = render(table({}));
+      await settled(container, rows.length);
+      const changed = rows.map((r) => ({ ...r, values: { ...r.values, beta: "new" } }));
+      rerender(table({ rows: changed }));
+      await waitFor(() =>
+        expect(screen.getAllByRole("link", { name: "file new" })).toHaveLength(3),
+      );
+      const other = rich.map((c) => (c.id === "gamma" ? { ...c, render: () => "other" } : c));
+      rerender(table({ rows: changed, columns: other }));
+      await waitFor(() => expect(screen.getAllByText("other")).toHaveLength(3));
+    });
   });
 });
