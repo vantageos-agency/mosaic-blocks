@@ -14,6 +14,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MosaicToast, type MosaicToastVariant } from "./MosaicToast.js";
 import { MosaicToastProvider } from "./MosaicToastProvider.js";
+import { toastCardVariants } from "./toast-variants.js";
 
 const VARIANTS: MosaicToastVariant[] = ["success", "error", "info", "warning"];
 
@@ -259,5 +260,24 @@ describe("MosaicToastProvider", () => {
     );
     const root = container.querySelector("[data-slot='toast-provider']");
     expect(root?.className).toContain(expectedClass);
+  });
+});
+
+// jsdom does no hit testing: these pin the classes, e2e/toast.spec.ts proves the clicks.
+describe("pointer events", () => {
+  it.each(VARIANTS)("the '%s' toast card takes pointer events", (variant) => {
+    expect(toastCardVariants({ variant }).split(" ")).toContain("pointer-events-auto");
+  });
+
+  it("the provider lets the page be clicked and gives its direct children pointer events", () => {
+    const { container } = render(
+      <MosaicToastProvider>
+        <div>toast</div>
+      </MosaicToastProvider>,
+    );
+    const root = container.querySelector("[data-slot='toast-provider']");
+    expect([...(root?.classList ?? [])]).toEqual(
+      expect.arrayContaining(["pointer-events-none", "[&>*]:pointer-events-auto"]),
+    );
   });
 });
