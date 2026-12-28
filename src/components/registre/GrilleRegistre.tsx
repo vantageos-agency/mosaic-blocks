@@ -16,6 +16,7 @@ import type {
   GridApi,
   GridReadyEvent,
   GridSizeChangedEvent,
+  ProcessRowParams,
   RowClassParams,
   RowClickedEvent,
   RowStyle,
@@ -44,6 +45,20 @@ const DEFAUTS: ColDef = {
   floatingFilter: true,
 };
 
+/**
+ * When cells take no focus. AG Grid's own Tab looks for the next focusable CELL, finds
+ * none, and keeps the focus on the current button: a keyboard trap.
+ */
+const DEFAUTS_SANS_FOCUS: ColDef = {
+  ...DEFAUTS,
+  suppressKeyboardEvent: ({ event, editing }) => event.key === "Tab" && !editing,
+};
+
+/** AG Grid still makes each row a Tab stop, one that does nothing. */
+function sansArretLigne({ eRow }: ProcessRowParams): void {
+  eRow.removeAttribute("tabindex");
+}
+
 export interface GrilleRegistreProps<T> {
   lignes: readonly T[];
   columnDefs: readonly ColDef<T>[];
@@ -60,10 +75,12 @@ export interface GrilleRegistreProps<T> {
   getRowStyle?: (p: RowClassParams<T>) => RowStyle | undefined;
   /** ms before a cell tooltip shows; set when columns carry tooltips. */
   tooltipShowDelay?: number;
-  /** false lets a cell take keyboard focus (needed for in-grid edit). */
+  /**
+   * false lets a cell take keyboard focus (needed for in-grid edit). true leaves Tab to
+   * the browser: it goes through the buttons and links inside the cells, in the order
+   * shown, and stops neither on a cell nor on a row.
+   */
   suppressCellFocus?: boolean;
-  /** Keeps rows and cells in the DOM in the order shown, so Tab follows what is seen. */
-  ensureDomOrder?: boolean;
   /** A cell click, e.g. to open a row's detail panel. */
   onCellClicked?: (e: CellClickedEvent<T>) => void;
   /** Fixed row height; set when a cell carries a tall control (a row action). */
@@ -116,7 +133,6 @@ export function GrilleRegistre<T>({
   getRowStyle,
   tooltipShowDelay,
   suppressCellFocus,
-  ensureDomOrder,
   onCellClicked,
   rowHeight,
   domLayout,
@@ -204,7 +220,7 @@ export function GrilleRegistre<T>({
         autoSizeStrategy={fitGridWidthStrategy}
         rowData={lignes as T[]}
         columnDefs={columnDefs as ColDef<T>[]}
-        defaultColDef={DEFAUTS}
+        defaultColDef={suppressCellFocus ? DEFAUTS_SANS_FOCUS : DEFAUTS}
         quickFilterText={filtreGlobal}
         getRowId={(p) => getRowId(p.data)}
         onGridReady={(e) => {
@@ -229,7 +245,8 @@ export function GrilleRegistre<T>({
         getRowStyle={getRowStyle}
         tooltipShowDelay={tooltipShowDelay}
         suppressCellFocus={suppressCellFocus}
-        ensureDomOrder={ensureDomOrder}
+        ensureDomOrder={suppressCellFocus}
+        processRowPostCreate={suppressCellFocus ? sansArretLigne : undefined}
         rowHeight={rowHeight}
         domLayout={domLayout}
         onGridSizeChanged={onGridSizeChanged}

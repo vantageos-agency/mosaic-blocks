@@ -20,10 +20,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Tests: real-browser spec `e2e/action-menus.spec.ts`.
 - Registry (shadcn install): the shared menu code ships with the `mosaic-dropdown-menu` item, which these items now depend on. No public prop or export changes.
 
+### Fixed — the keyboard is no longer trapped in `MosaicDocumentTable` (unreleased)
+
+- **`MosaicDocumentTable`**, and **`GrilleRegistre`** with `suppressCellFocus`: Tab stayed on the current row's button, so a keyboard user could not reach the next row nor leave the table forwards. Tab now goes from one row's button to the next, through the links and buttons inside the cells, then out of the table.
+
 ### Added — a badge or a link in the cells of `MosaicDocumentTable` (unreleased)
 
 - **`ReviewColumn`**: new optional `render(row)`, the same shape as `MosaicDataTableColumn.render`. `MosaicDocumentTable` shows what it returns in place of the accessor's text. A click on a link or a button inside such a cell does not select the row. The first visible column keeps the accessor's text, since its cell is the button that opens the row. `accessor` stays required: the criteria panel reads it.
-- **`MosaicDocumentTable`**: Tab now goes from one row's button to the next, and through the links and buttons inside the cells. Before, the grid handled Tab itself and skipped them.
 
 ### Fixed — `MosaicStepPipeline` keeps every name inside a 320 px screen (unreleased)
 
