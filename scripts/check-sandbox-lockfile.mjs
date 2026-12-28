@@ -38,6 +38,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pinnedPnpm } from "./pinned-pnpm.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = resolve(process.env.SANDBOX_LOCK_ROOT ?? REPO_ROOT);
@@ -76,18 +77,13 @@ function assertOnlyRootLocalDeps(sandboxManifest) {
   }
 }
 
-// pnpm is the one recorded in the root `packageManager` field. Under `pnpm run` the
-// running pnpm is reused; otherwise npx fetches that exact version.
+// The result depends on the pnpm version, so it is always the one the repository pins.
 function pnpmCommand(rootManifest) {
-  const execPath = process.env.npm_execpath;
-  if (execPath && /pnpm/.test(execPath)) return [process.execPath, [execPath]];
-  const pm = rootManifest.packageManager;
-  if (typeof pm !== "string" || !pm.startsWith("pnpm@")) {
-    cannotJudge(
-      `root package.json packageManager is ${JSON.stringify(pm)}, expected "pnpm@<version>"`,
-    );
+  try {
+    return pinnedPnpm(rootManifest.packageManager);
+  } catch (err) {
+    cannotJudge(err.message);
   }
-  return ["npx", ["-y", pm]];
 }
 
 // Returns null on success, else the failure (the caller decides when to exit).

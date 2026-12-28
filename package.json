@@ -73,7 +73,7 @@
     "test:browser": "playwright test",
     "test:consumers": "bash e2e/root-without-grid/run.sh",
     "sandbox:build": "cd sandbox && pnpm build",
-    "sandbox:install": "node scripts/check-sandbox-lockfile.mjs && cd sandbox && pnpm install --frozen-lockfile",
+    "sandbox:install": "node scripts/check-sandbox-lockfile.mjs && cd sandbox && node ../scripts/pinned-pnpm.mjs install --frozen-lockfile",
     "sandbox:lock": "node scripts/check-sandbox-lockfile.mjs --write",
     "check:sandbox-lockfile": "node scripts/check-sandbox-lockfile.mjs",
     "prebuild": "rimraf dist",

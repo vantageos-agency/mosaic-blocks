@@ -23,10 +23,11 @@
 #   MUST_PASS (exit 0)
 #     P1 nothing changed
 #     P2 root description changed (not part of resolution)
+#     P3 the running pnpm is a native program of another version
 #   MUST_REFUSE (exit 2)
 #     R1 sandbox lockfile absent
 #     R2 sandbox local dependency other than file:..
-#     R3 root packageManager is not pnpm (and no running pnpm to reuse)
+#     R3 root packageManager is not pnpm
 #
 # Network: the check runs `pnpm install --lockfile-only`, which reads registry metadata.
 # The scratch directory is a fresh mktemp directory, left for the caller's sandbox to
@@ -112,6 +113,14 @@ expect_exit "P1 nothing changed" 0 "$D" env
 D=$(fresh_fixture p2)
 edit_json "$D/package.json" 'j.description = "probe: changed description"' '"probe: changed description"'
 expect_exit "P2 root description changed" 0 "$D" env
+
+# A running pnpm that is a native program, of another version than the pinned one: it must
+# not be used, and certainly not handed to Node as a script.
+D=$(fresh_fixture p3)
+printf '#!/bin/sh\necho "the running pnpm was used" >&2\nexit 9\n' >"$SCRATCH/pnpm"
+chmod +x "$SCRATCH/pnpm"
+expect_exit "P3 another pnpm, a native program, is running" 0 "$D" \
+  env npm_execpath="$SCRATCH/pnpm" npm_config_user_agent="pnpm/12.31.0 npm/? node/v26 linux x64"
 
 # ── MUST_BLOCK ───────────────────────────────────────────────────────────────
 D=$(fresh_fixture b1)

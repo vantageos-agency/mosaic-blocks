@@ -139,7 +139,8 @@ consumer_build() { # <leg> <entry file> <deps...>
   mkdir -p "$dir"
   cp "$FIXTURE/$entry" "$FIXTURE/vite.config.mjs" "$dir/"
   printf '{ "name": "consumer-%s", "private": true, "type": "module" }\n' "$leg" >"$dir/package.json"
-  (cd "$dir" && pnpm add --ignore-workspace --config.auto-install-peers=false \
+  # Outside the repository nothing pins pnpm, so the repository's own version is named.
+  (cd "$dir" && node "$REPO/scripts/pinned-pnpm.mjs" add --ignore-workspace --config.auto-install-peers=false \
     --config.strict-peer-dependencies=false "$TGZ" "$@") >"$dir/install.log" 2>&1
   local rc=$?
   verdict "$leg-install" "$rc"
