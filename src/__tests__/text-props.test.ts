@@ -171,6 +171,8 @@ const NON_TEXT: Record<string, string> = {
   gap: "CSS length or position value, not wording",
   getEntryText: "accessor or callback returning a key or data value, not wording",
   getKey: "accessor or callback returning a key or data value, not wording",
+  getTypeaheadLabel:
+    "accessor returning the text keyboard typeahead matches against, never rendered (MosaicReorderableList.tsx), not wording",
   headerActions:
     "header control slot (MosaicKanbanColumn.tsx:56, MosaicAgentList.tsx:62, MosaicOrgPanel.tsx:876, PanneauRegistreShell.tsx:58), host-composed buttons or switchers, not wording",
   headerClassName: "styling value (class, colour), not wording",
