@@ -13,6 +13,7 @@ import type {
   CellClickedEvent,
   CellValueChangedEvent,
   ColDef,
+  FocusGridInnerElementParams,
   GridApi,
   GridReadyEvent,
   GridSizeChangedEvent,
@@ -47,16 +48,34 @@ const DEFAUTS: ColDef = {
 
 /**
  * When cells take no focus. AG Grid's own Tab looks for the next focusable CELL, finds
- * none, and keeps the focus on the current button: a keyboard trap.
+ * none, and keeps the focus on the current button: a keyboard trap. From a column header
+ * it looks for a cell to enter, finds none either, and goes round the headers.
  */
 const DEFAUTS_SANS_FOCUS: ColDef = {
   ...DEFAUTS,
   suppressKeyboardEvent: ({ event, editing }) => event.key === "Tab" && !editing,
+  suppressHeaderKeyboardEvent: ({ event }) => event.key === "Tab",
 };
 
 /** AG Grid still makes each row a Tab stop, one that does nothing. */
 function sansArretLigne({ eRow }: ProcessRowParams): void {
   eRow.removeAttribute("tabindex");
+}
+
+/**
+ * Shift+Tab from after the grid: AG Grid enters by the headers and skips every row. Enters by
+ * the last button or link of the rows instead.
+ */
+function entreeParLeBas({ fromBottom }: FocusGridInnerElementParams, racine: Element | null) {
+  if (!fromBottom || !racine) return false;
+  const controles = racine.querySelectorAll<HTMLElement>(
+    CONTROLE_INTERNE.split(", ")
+      .map((controle) => `.ag-cell ${controle}`)
+      .join(", "),
+  );
+  const dernier = [...controles].filter((controle) => controle.tabIndex >= 0).at(-1);
+  dernier?.focus();
+  return dernier !== undefined;
 }
 
 export interface GrilleRegistreProps<T> {
@@ -78,7 +97,7 @@ export interface GrilleRegistreProps<T> {
   /**
    * false lets a cell take keyboard focus (needed for in-grid edit). true leaves Tab to
    * the browser: it goes through the buttons and links inside the cells, in the order
-   * shown, and stops neither on a cell nor on a row.
+   * shown, and stops neither on a cell nor on a row. The column headers come first.
    */
   suppressCellFocus?: boolean;
   /** A cell click, e.g. to open a row's detail panel. */
@@ -148,6 +167,7 @@ export function GrilleRegistre<T>({
   ensureModules();
   const selectionOn = selectedIds !== undefined || onSelectionChanged !== undefined;
   const apiRef = React.useRef<GridApi<T> | null>(null);
+  const racineRef = React.useRef<HTMLDivElement | null>(null);
   const [gridVersion, setGridVersion] = React.useState(0);
   const rowOrder = React.useCallback((): string[] => {
     const api = apiRef.current;
@@ -214,7 +234,11 @@ export function GrilleRegistre<T>({
   };
   // The parent sets the height unless the caller asks for autoHeight.
   return (
-    <div className="isolate h-full min-h-0 w-full" onKeyDown={selectionOn ? onKeyDown : undefined}>
+    <div
+      ref={racineRef}
+      className="isolate h-full min-h-0 w-full"
+      onKeyDown={selectionOn ? onKeyDown : undefined}
+    >
       <AgGridReact<T>
         theme={theme}
         autoSizeStrategy={fitGridWidthStrategy}
@@ -246,6 +270,9 @@ export function GrilleRegistre<T>({
         tooltipShowDelay={tooltipShowDelay}
         suppressCellFocus={suppressCellFocus}
         ensureDomOrder={suppressCellFocus}
+        focusGridInnerElement={
+          suppressCellFocus ? (p) => entreeParLeBas(p, racineRef.current) : undefined
+        }
         processRowPostCreate={suppressCellFocus ? sansArretLigne : undefined}
         rowHeight={rowHeight}
         domLayout={domLayout}

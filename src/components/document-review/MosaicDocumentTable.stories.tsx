@@ -51,15 +51,19 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** A badge and a link in the cells; the first column opens the row. */
+/** A badge and a link in the cells; the first column opens the row. The two buttons stand for the page. */
 export const RichCells: Story = {
   render: () => (
-    <MosaicDocumentTable
-      columns={columns}
-      rows={rows}
-      getRowId={(row) => row.id}
-      emptyMessage="No invoice"
-      renderPanel={(row) => <p data-slot="story-panel">{`Open: ${row.name}`}</p>}
-    />
+    <>
+      <button type="button">Before</button>
+      <MosaicDocumentTable
+        columns={columns}
+        rows={rows}
+        getRowId={(row) => row.id}
+        emptyMessage="No invoice"
+        renderPanel={(row) => <p data-slot="story-panel">{`Open: ${row.name}`}</p>}
+      />
+      <button type="button">After</button>
+    </>
   ),
 };
