@@ -843,7 +843,7 @@
       "name": "mosaic-document-table",
       "type": "registry:ui",
       "title": "MosaicDocumentTable",
-      "description": "MosaicDocumentTable — generic document table, built on MosaicDataTable.",
+      "description": "MosaicDocumentTable — generic document table, built on GrilleRegistre (AG Grid).",
       "dependencies": [
         "ag-grid-community"
       ],

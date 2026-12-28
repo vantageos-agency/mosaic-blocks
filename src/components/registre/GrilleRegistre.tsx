@@ -101,7 +101,7 @@ export interface GrilleRegistreProps<T> {
 }
 
 /** A click on one of these inside a cell belongs to that control, not to row selection. */
-const CONTROLE_INTERNE = "button, a, input, textarea, select, [role='button']";
+export const CONTROLE_INTERNE = "button, a, input, textarea, select, [role='button']";
 
 export function GrilleRegistre<T>({
   lignes,

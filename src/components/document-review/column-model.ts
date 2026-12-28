@@ -3,6 +3,8 @@
  * and accessors all come from the host.
  */
 
+import type * as React from "react";
+
 export type FieldValue = string | number | boolean | null;
 
 export interface ReviewColumn<T> {
@@ -14,6 +16,14 @@ export interface ReviewColumn<T> {
   defaultVisible: boolean;
   /** Reads this column's value from a row. */
   accessor: (row: T) => FieldValue;
+  /**
+   * What MosaicDocumentTable shows in this column's cells instead of the accessor's
+   * text, e.g. a badge or a link. A click on a control inside it (link, button, field)
+   * belongs to that control and does not select the row.
+   * The first visible column keeps the accessor's text: its cell is the button that
+   * opens the row, and a control inside a button is not reachable.
+   */
+  render?: (row: T) => React.ReactNode;
   /** False for derived columns that must never be typed by hand. Defaults to true. */
   editable?: boolean;
 }

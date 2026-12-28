@@ -20,6 +20,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Tests: real-browser spec `e2e/action-menus.spec.ts`.
 - Registry (shadcn install): the shared menu code ships with the `mosaic-dropdown-menu` item, which these items now depend on. No public prop or export changes.
 
+### Added — a badge or a link in the cells of `MosaicDocumentTable` (unreleased)
+
+- **`ReviewColumn`**: new optional `render(row)`, the same shape as `MosaicDataTableColumn.render`. `MosaicDocumentTable` shows what it returns in place of the accessor's text. A click on a link or a button inside such a cell does not select the row. The first visible column keeps the accessor's text, since its cell is the button that opens the row. `accessor` stays required: the criteria panel reads it.
+
 ### Fixed — `MosaicStepPipeline` keeps every name inside a 320 px screen (unreleased)
 
 - **`MosaicStepPipeline`** (horizontal): in a dialog on a 320 px phone, the name of the last of four steps went past the edge. Under 360 px wide the lines may now get shorter and the names use the small text size. Nothing changes from 360 px up, nor in `vertical` and `segments`.

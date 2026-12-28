@@ -1,0 +1,49 @@
+import { expect, test } from "@playwright/test";
+
+// ── Real-browser check — MosaicDocumentTable, cells drawn by the host ─────────
+//
+// jsdom has no layout and no keyboard focus order: that a badge fits its row, and
+// that Tab and Enter reach a link inside a grid cell, can only be seen in a browser.
+test.beforeEach(async ({ page }) => {
+  await page.goto("/iframe.html?id=components-mosaicdocumenttable--rich-cells&viewMode=story");
+  await expect(page.locator("[data-slot='document-table-cell']")).toHaveCount(6);
+});
+
+test("badges and links fit inside their cells", async ({ page }) => {
+  const outside = await page.locator("[data-slot='document-table-cell']").evaluateAll((cells) =>
+    cells.flatMap((cell) => {
+      const box = cell.closest(".ag-cell")?.getBoundingClientRect();
+      return [...cell.children].flatMap((child) => {
+        const c = child.getBoundingClientRect();
+        const fits = box && c.height > 0 && c.top >= box.top - 0.5 && c.bottom <= box.bottom + 0.5;
+        return fits
+          ? []
+          : [`${child.textContent}: ${c.top}-${c.bottom} in ${box?.top}-${box?.bottom}`];
+      });
+    }),
+  );
+  expect(outside).toEqual([]);
+});
+
+test("Tab goes from the row's button to its link; Enter follows it and opens no row", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Invoice 1" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "invoice-1.pdf" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#invoice-1\.pdf$/);
+  await expect(page.locator("[data-slot='story-panel']")).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Invoice 2" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-slot='story-panel']")).toHaveText("Open: Invoice 2");
+});
+
+test("a click on a badge opens its row, a click on a link does not", async ({ page }) => {
+  await page.getByRole("link", { name: "invoice-3.pdf" }).click();
+  await expect(page).toHaveURL(/#invoice-3\.pdf$/);
+  await expect(page.locator("[data-slot='story-panel']")).toHaveCount(0);
+  await page.getByText("To check").click();
+  await expect(page.locator("[data-slot='story-panel']")).toHaveText("Open: Invoice 2");
+});
