@@ -41,6 +41,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Storybook loaded the block styles without Tailwind, so every utility class was inert and no browser test could measure a layout. It now imports Tailwind like a consumer does (`@tailwindcss/postcss`, development only, already in the version catalog). New browser tests: `e2e/step-pipeline.spec.ts`, `e2e/signature-pad.spec.ts`.
 - The hardcoded-words probe builds its two `MosaicCardTitle` mutations again: they still closed an `h3`, which became `Tag` when the title gained `as`.
 
+### Fixed — a toast in `MosaicToastProvider` can be clicked (unreleased)
+
+- **`MosaicToast`** / **`MosaicToastProvider`**: the provider is `pointer-events-none` and nothing under it took pointer events back, so the dismiss button and any `action` got no click. The toast card and every direct child of the provider now receive them. The container itself still lets the page beneath be clicked.
+
 ### Fixed — `MosaicToast` warning and error toasts are readable over a page (unreleased)
 
 - **`MosaicToast`**: the `error` and `warning` surfaces were 5% opaque, so the page's own text showed through the toast's. They now use the card surface like the other two, and keep their coloured border. The warning title goes from `amber-600` (2.9:1 measured in Chromium on a light page) to `amber-700`, 5:1 on a white card.

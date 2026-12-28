@@ -16,15 +16,10 @@
  * No "use client" in source — prepend-use-client.mjs adds it to dist.
  * Design tokens: none directly (the stack itself is unstyled beyond
  * position/spacing) — visual tokens live on the `MosaicToast` children.
- * a11y: the container is `pointer-events-none` so it never intercepts
- * clicks meant for content underneath; each toast re-enables pointer events
- * on itself (native `<button>`/interactive elements are always clickable
- * regardless of an ancestor's `pointer-events: none`... in practice hosts
- * commonly leave toasts non-interactive except for the dismiss button,
- * which still receives events because `pointer-events` do not cascade to
- * elements given their own explicit `pointer-events: auto`; MosaicToast
- * does not set that here, so a host embedding interactive `action` nodes
- * should override `className` on `MosaicToastProvider` if needed).
+ * a11y: the container is `pointer-events-none`, so its padding and gaps never
+ * intercept clicks meant for the page underneath. `pointer-events` is
+ * inherited, so every direct child is given `pointer-events-auto` back; a
+ * `MosaicToast` also sets it on its own card.
  * Bilingual: no user-facing copy — the container renders no text of its own.
  */
 
