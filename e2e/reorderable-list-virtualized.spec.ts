@@ -42,7 +42,12 @@ test.describe("MosaicReorderableList — grabbed row under virtualize (real brow
     await open(page);
     await page.keyboard.press("Space");
     await page.keyboard.press("End");
-    expect(await focused(page)).toEqual({ id: "r0", connected: true, held: "true", posinset: "1000" });
+    expect(await focused(page)).toEqual({
+      id: "r0",
+      connected: true,
+      held: "true",
+      posinset: "1000",
+    });
     await page.keyboard.press("Space");
     await expect(lastReorder(page)).toHaveText('{"n":1000,"first":"r1","last":"r0","r0":999}');
   });
@@ -69,7 +74,12 @@ test.describe("MosaicReorderableList — grabbed row under virtualize (real brow
     await open(page);
     await page.keyboard.press("Space");
     for (let i = 0; i < 30; i++) await page.keyboard.press("ArrowDown");
-    expect(await focused(page)).toEqual({ id: "r0", connected: true, held: "true", posinset: "31" });
+    expect(await focused(page)).toEqual({
+      id: "r0",
+      connected: true,
+      held: "true",
+      posinset: "31",
+    });
     await page.keyboard.press("Space");
     await expect(lastReorder(page)).toHaveText('{"n":1000,"first":"r1","last":"r999","r0":30}');
   });

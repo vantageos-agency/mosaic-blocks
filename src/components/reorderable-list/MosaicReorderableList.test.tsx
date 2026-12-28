@@ -350,9 +350,16 @@ describe("MosaicReorderableList — keyboard typeahead (getTypeaheadLabel)", () 
           toJSON() {},
         };
       };
-      Element.prototype.scrollTo = function scrollTo(this: Element, arg?: ScrollToOptions | number) {
+      Element.prototype.scrollTo = function scrollTo(
+        this: Element,
+        arg?: ScrollToOptions | number,
+      ) {
         const top = typeof arg === "object" ? (arg.top ?? 0) : 0;
-        Object.defineProperty(this, "scrollTop", { configurable: true, writable: true, value: top });
+        Object.defineProperty(this, "scrollTop", {
+          configurable: true,
+          writable: true,
+          value: top,
+        });
         this.dispatchEvent(new Event("scroll"));
       } as Element["scrollTo"];
     });
