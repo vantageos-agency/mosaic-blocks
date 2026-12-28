@@ -16,7 +16,8 @@
  *
  * Virtualization: set `virtualize` and, when `items.length` exceeds
  * `virtualize.threshold`, only the rows in view (plus the SDK's overscan) are in
- * the DOM. A pointer drag then reorders among the rendered rows; a keyboard move
+ * the DOM. A pointer drag then reorders among the rendered rows, and the row lands
+ * where it is dropped in the whole order; a keyboard move
  * (Home / End / arrows) reaches the whole list: the picked-up row and the focused
  * row stay mounted wherever they are (the virtualizer's `keep`), and the
  * picked-up row is scrolled into view after each move. `threshold`, `rowHeight` and
@@ -26,7 +27,10 @@
  * moves focus to the next row whose label starts with the typed text (the SDK's
  * `createTypeahead`), wrapping past the end. It searches the whole list: in a
  * windowed list, a row out of view is scrolled in, then focused. While an item is
- * picked up, typed characters do nothing.
+ * picked up, typed characters do nothing. Space picks the row up, so it is never part
+ * of the typed text.
+ *
+ * A key pressed in a text field placed inside a row belongs to that field.
  */
 import { type ReorderMessage, createVirtualizer } from "@ui-sdk/core";
 import { type PartProps, createParts } from "@ui-sdk/react/primitive";
@@ -70,7 +74,8 @@ export interface MosaicReorderableListProps {
   renderItem?: (item: ReorderableItem) => React.ReactNode;
   /**
    * The text keyboard typeahead matches for an item (e.g. `(item) => item.label`).
-   * Without it, typed characters do nothing.
+   * Without it, typed characters do nothing. Space picks the row up, so it cannot be
+   * part of the typed text: "new task" is reached by typing "new".
    */
   getTypeaheadLabel?: (item: ReorderableItem) => string;
   virtualize?: ReorderableVirtualize;

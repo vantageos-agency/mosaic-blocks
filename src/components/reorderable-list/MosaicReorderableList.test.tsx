@@ -12,6 +12,7 @@ import {
   type ReorderableItem,
   type ReorderableListLabels,
 } from "../../index.js";
+import { pointerDropIndex } from "./reorderable-list.primitive.js";
 
 afterEach(cleanup);
 
@@ -35,6 +36,34 @@ function monter(props: Partial<MosaicReorderableListProps> = {}) {
     <MosaicReorderableList items={ITEMS} onReorder={onReorder} labels={LABELS} {...props} />,
   );
   return { onReorder, ...rendu };
+}
+
+/**
+ * jsdom lays nothing out and cannot scroll: gives every element a real size and lets
+ * `scrollTo` move `scrollTop`, so the virtualizer computes the window as a browser would.
+ */
+function layOut(viewport: number) {
+  for (const prop of ["clientHeight", "offsetHeight"] as const) {
+    Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, value: viewport });
+  }
+  HTMLElement.prototype.getBoundingClientRect = function rect() {
+    return {
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 200,
+      bottom: viewport,
+      width: 200,
+      height: viewport,
+      toJSON() {},
+    };
+  };
+  Element.prototype.scrollTo = function scrollTo(this: Element, arg?: ScrollToOptions | number) {
+    const top = typeof arg === "object" ? (arg.top ?? 0) : 0;
+    Object.defineProperty(this, "scrollTop", { configurable: true, writable: true, value: top });
+    this.dispatchEvent(new Event("scroll"));
+  } as Element["scrollTo"];
 }
 
 function ids(): string[] {
@@ -331,38 +360,7 @@ describe("MosaicReorderableList — keyboard typeahead (getTypeaheadLabel)", () 
       label: i === TARGET ? "Zulu target" : `Ligne ${i}`,
     }));
 
-    // jsdom lays nothing out and cannot scroll: give the scroller a real size and let
-    // scrollTo move scrollTop, so the virtualizer computes the window as a browser would.
-    beforeAll(() => {
-      for (const prop of ["clientHeight", "offsetHeight"] as const) {
-        Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, value: VIEWPORT });
-      }
-      HTMLElement.prototype.getBoundingClientRect = function rect() {
-        return {
-          x: 0,
-          y: 0,
-          left: 0,
-          top: 0,
-          right: 200,
-          bottom: VIEWPORT,
-          width: 200,
-          height: VIEWPORT,
-          toJSON() {},
-        };
-      };
-      Element.prototype.scrollTo = function scrollTo(
-        this: Element,
-        arg?: ScrollToOptions | number,
-      ) {
-        const top = typeof arg === "object" ? (arg.top ?? 0) : 0;
-        Object.defineProperty(this, "scrollTop", {
-          configurable: true,
-          writable: true,
-          value: top,
-        });
-        this.dispatchEvent(new Event("scroll"));
-      } as Element["scrollTo"];
-    });
+    beforeAll(() => layOut(VIEWPORT));
 
     it("reaches a row far below the window: scrolls it in, then focuses it", async () => {
       monter({
@@ -379,12 +377,16 @@ describe("MosaicReorderableList — keyboard typeahead (getTypeaheadLabel)", () 
       await waitFor(() => {
         expect(document.activeElement).toBe(option(`r${TARGET}`));
       });
+      // Scrolled in, not only mounted: the row's place is inside the viewport.
+      const { scrollTop } = screen.getByRole("listbox");
+      expect(scrollTop).toBeLessThanOrEqual(TARGET * ROW);
+      expect(scrollTop + VIEWPORT).toBeGreaterThanOrEqual((TARGET + 1) * ROW);
       expect(screen.getAllByRole("option").length).toBeLessThan(100);
     });
   });
 });
 
-describe("MosaicReorderableList — grabbed row under virtualize (no layout needed)", () => {
+describe("MosaicReorderableList — grabbed row under virtualize", () => {
   const VIEWPORT = 400;
   const ROW = 40;
   const MANY: ReorderableItem[] = Array.from({ length: 1000 }, (_, i) => ({
@@ -392,6 +394,8 @@ describe("MosaicReorderableList — grabbed row under virtualize (no layout need
     label: `Ligne ${i}`,
   }));
   const WINDOWED = { threshold: 100, rowHeight: ROW, viewportHeight: VIEWPORT };
+
+  beforeAll(() => layOut(VIEWPORT));
 
   function row(id: string): HTMLElement | null {
     return document.querySelector(`[role="option"][data-id="${id}"]`);
@@ -408,6 +412,10 @@ describe("MosaicReorderableList — grabbed row under virtualize (no layout need
       fireEvent.keyDown(grabbed, { key: " " });
       for (const key of keys) {
         fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+        const { scrollTop } = screen.getByRole("listbox");
+        const top = (Number(row("r0")?.getAttribute("aria-posinset")) - 1) * ROW;
+        expect(scrollTop).toBeLessThanOrEqual(top); // in view after each move
+        expect(scrollTop + VIEWPORT).toBeGreaterThanOrEqual(top + ROW);
       }
       expect(row("r0")).not.toBeNull();
       expect(document.activeElement).toBe(row("r0"));
@@ -419,4 +427,77 @@ describe("MosaicReorderableList — grabbed row under virtualize (no layout need
       expect(expected(order)).toBe(true);
     });
   }
+
+  it("a row dragged by pointer stays mounted when the list scrolls away from it, without focus on it", async () => {
+    monter({ items: MANY, virtualize: WINDOWED });
+    const down = { clientX: 10, clientY: 10, button: 0, buttons: 1, pointerId: 1, isPrimary: true };
+    act(() => {
+      fireEvent.pointerDown(row("r1") as HTMLElement, down);
+    });
+    act(() => {
+      fireEvent.pointerMove(document, { ...down, clientY: 30 });
+    });
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(row("r1")?.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(document.body);
+    act(() => screen.getByRole("listbox").scrollTo({ top: 8000 }));
+    expect(row("r2")).toBeNull(); // the window did move away
+    expect(row("r1")).not.toBeNull();
+    act(() => {
+      fireEvent.pointerUp(document, { ...down, clientY: 30, buttons: 0 });
+    });
+  });
+
+  it("the focused row stays mounted and keeps focus when the list scrolls away from it", () => {
+    monter({ items: MANY, virtualize: WINDOWED });
+    act(() => (row("r1") as HTMLElement).focus());
+    act(() => screen.getByRole("listbox").scrollTo({ top: 8000 }));
+    expect(row("r2")).toBeNull(); // the window did move away
+    expect(row("r1")).not.toBeNull();
+    expect(document.activeElement).toBe(row("r1"));
+  });
+});
+
+describe("MosaicReorderableList — a field inside a row", () => {
+  it.each(["b", " ", "Enter", "ArrowDown", "End"])(
+    "the key %j typed in the field stays there: no focus move, no pick-up",
+    (key) => {
+      const { onReorder } = monter({
+        getTypeaheadLabel: (item) => item.label,
+        renderItem: (item) => <input aria-label={item.label} />,
+      });
+      const field = screen.getByLabelText("Alpha");
+      field.focus();
+      expect(fireEvent.keyDown(field, { key })).toBe(true); // not prevented: the field receives it
+      expect(document.activeElement).toBe(field);
+      expect(document.querySelector('[aria-selected="true"]')).toBeNull();
+      expect(onReorder).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("pointerDropIndex — from a count of mounted rows to an index in the whole order", () => {
+  const rest = Array.from({ length: 20 }, (_, i) => `r${i}`);
+  const drop = (mounted: number[], passed: number, pinned: string | null = null) =>
+    pointerDropIndex(rest, (key) => mounted.includes(Number(key.slice(1))), passed, pinned);
+
+  it("is the count itself when every row is mounted", () => {
+    const all = rest.map((_, i) => i);
+    for (let passed = 0; passed <= rest.length; passed++) expect(drop(all, passed)).toBe(passed);
+  });
+
+  it("counts from the first row of the window", () => {
+    expect([0, 1, 2, 3].map((passed) => drop([8, 9, 10], passed))).toEqual([8, 9, 10, 11]);
+  });
+
+  it("stays next to the window when the row holding the Tab stop is mounted far from it", () => {
+    expect(drop([0, 8, 9, 10], 1, "r0")).toBe(8); // above the window
+    expect(drop([8, 9, 10, 19], 3, "r19")).toBe(11); // below it
+  });
+
+  it("with no other row mounted, is the top", () => {
+    expect(drop([], 0)).toBe(0);
+  });
 });

@@ -93,3 +93,58 @@ test.describe("MosaicReorderableList — grabbed row under virtualize (real brow
     await expect(page.locator('[role="option"][data-id="r450"]')).toBeFocused();
   });
 });
+
+/** Drags a row by `dy` pixels from its middle with real mouse moves, then releases. */
+async function drag(page: Page, id: string, dy: number) {
+  const box = await page.locator(`[role="option"][data-id="${id}"]`).boundingBox();
+  if (!box) throw new Error(`${id} is not mounted`);
+  const x = box.x + 40;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + dy / 2, { steps: 4 });
+  await page.mouse.move(x, y + dy, { steps: 4 });
+  // The SDK applies pointer moves once per frame.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+  const shown = await page.locator(`[data-id="${id}"]`).getAttribute("aria-posinset");
+  await page.mouse.up();
+  return shown;
+}
+
+async function scrollList(page: Page, top: number) {
+  const list = page.getByRole("listbox");
+  await list.evaluate((el, y) => el.scrollTo({ top: y }), top);
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(top);
+}
+
+test.describe("MosaicReorderableList — pointer drag under virtualize (real browser)", () => {
+  // Rows are 32 px high; two more pixels carry the pointer past the neighbour's middle.
+  for (const [top, id, dy, position] of [
+    [0, "r2", 34, "4"],
+    [320, "r12", 34, "14"],
+    [3216, "r104", 34, "106"],
+    [3216, "r104", -66, "103"],
+  ] as const) {
+    test(`scrolled to ${top}, ${id} dragged by ${dy}px is saved at position ${position}`, async ({
+      page,
+    }) => {
+      await open(page);
+      await scrollList(page, top);
+      await expect(page.locator(`[role="option"][data-id="${id}"]`)).toBeVisible();
+      expect(await drag(page, id, dy)).toBe(position);
+      await expect(lastReorder(page)).not.toHaveText("none");
+      // The host applied the order it received, so the row's position is the saved one.
+      await expect(page.locator(`[role="option"][data-id="${id}"]`)).toHaveAttribute(
+        "aria-posinset",
+        position,
+      );
+    });
+  }
+
+  test("a drag that stays inside its own row saves nothing", async ({ page }) => {
+    await open(page);
+    await scrollList(page, 3216);
+    expect(await drag(page, "r104", 12)).toBe("105");
+    await expect(lastReorder(page)).toHaveText("none");
+  });
+});
