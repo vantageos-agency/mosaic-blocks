@@ -62,20 +62,47 @@ function sansArretLigne({ eRow }: ProcessRowParams): void {
   eRow.removeAttribute("tabindex");
 }
 
+/** The elements of `selecteur` that Tab can reach, in the order shown. */
+function atteignables(racine: Element, selecteur: string): HTMLElement[] {
+  return [...racine.querySelectorAll<HTMLElement>(selecteur)].filter(
+    (e) => e.tabIndex >= 0 && e.offsetParent !== null && !e.classList.contains("ag-tab-guard"),
+  );
+}
+
+const lignesAtteignables = (racine: Element) =>
+  atteignables(racine, `.ag-cell :is(${CONTROLE_INTERNE})`);
+const paginationAtteignable = (racine: Element) =>
+  atteignables(racine, ".ag-paging-panel :is(input, [tabindex='0'])");
+
 /**
  * Shift+Tab from after the grid: AG Grid enters by the headers and skips every row. Enters by
- * the last button or link of the rows instead.
+ * the last button or link of the rows instead. A paging panel comes after the rows, and AG Grid
+ * already enters by it.
  */
 function entreeParLeBas({ fromBottom }: FocusGridInnerElementParams, racine: Element | null) {
-  if (!fromBottom || !racine) return false;
-  const controles = racine.querySelectorAll<HTMLElement>(
-    CONTROLE_INTERNE.split(", ")
-      .map((controle) => `.ag-cell ${controle}`)
-      .join(", "),
-  );
-  const dernier = [...controles].filter((controle) => controle.tabIndex >= 0).at(-1);
+  if (!fromBottom || !racine || paginationAtteignable(racine).length > 0) return false;
+  const dernier = lignesAtteignables(racine).at(-1);
   dernier?.focus();
   return dernier !== undefined;
+}
+
+/**
+ * Tab between the rows and the paging panel, both ways. The edge AG Grid puts after the rows
+ * sends the browser's own Tab back to the headers, and never to the panel.
+ */
+function tabVersPagination(event: React.KeyboardEvent, racine: Element | null): void {
+  if (event.key !== "Tab" || !racine) return;
+  // Rows with no control, or no row: the panel follows the headers.
+  const dernier =
+    lignesAtteignables(racine).at(-1) ??
+    atteignables(racine, ".ag-header :is(input, button, [tabindex='0'])").at(-1);
+  const premier = paginationAtteignable(racine)[0];
+  if (!dernier || !premier) return;
+  const [depart, arrivee] = event.shiftKey ? [premier, dernier] : [dernier, premier];
+  if (event.target !== depart) return;
+  event.preventDefault();
+  event.stopPropagation();
+  arrivee.focus();
 }
 
 export interface GrilleRegistreProps<T> {
@@ -97,7 +124,8 @@ export interface GrilleRegistreProps<T> {
   /**
    * false lets a cell take keyboard focus (needed for in-grid edit). true leaves Tab to
    * the browser: it goes through the buttons and links inside the cells, in the order
-   * shown, and stops neither on a cell nor on a row. The column headers come first.
+   * shown, and stops neither on a cell nor on a row. The column headers come first, the
+   * paging panel last.
    */
   suppressCellFocus?: boolean;
   /** A cell click, e.g. to open a row's detail panel. */
@@ -237,6 +265,9 @@ export function GrilleRegistre<T>({
     <div
       ref={racineRef}
       className="isolate h-full min-h-0 w-full"
+      onKeyDownCapture={
+        suppressCellFocus ? (e) => tabVersPagination(e, racineRef.current) : undefined
+      }
       onKeyDown={selectionOn ? onKeyDown : undefined}
     >
       <AgGridReact<T>
