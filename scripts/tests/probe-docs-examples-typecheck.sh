@@ -28,11 +28,18 @@
 #   F5 attached meta                 ```tsx{2}
 #   F6 longer backtick run           ````tsx ... ````
 #   F7 space before the info string  ``` tsx
+# Blockquoted fences (MUST_BLOCK, exit 1; CommonMark 0.31.2 §5.1). Origin: Eta's
+# verdict on PR #219, comment 7558440335.
+#   Q1 fence in a blockquote                       > ```tsx
+#   Q2 fence in a nested blockquote, no space      >>```tsx
+#   Q3 blockquote that ends before its fence is closed
 # Inventory counter (MUST_BLOCK, exit 1): a tsx opener the extractor does not
 # compile is named, never dropped. Origin: same comment.
 #   C1 tsx fence indented 4 spaces (nested list item; not a top-level fence)
 #   C2 language word that only starts with tsx   ```tsx-legacy
 #   C3 language word that only starts with ts    ```ts-legacy
+#   C4 opener indented 4 spaces inside a blockquote (indented code, not a fence)
+#   C5 opener on the line of a list marker       - ```tsx
 # ts fences (MUST_BLOCK, exit 1): the same contract as tsx, and a listing of an
 # exported type must match that type.
 #   T1 type error in a ```ts fence
@@ -55,6 +62,7 @@
 #   P4 the repository's own README.md + docs/*.md, every ts and tsx opener counted
 #   P5 a listing and a signature that match the exports
 #   P6 a ```ts fence opted out with a written skip reason
+#   P7 the clean fence in a blockquote, its empty line quoted as a bare ">"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -304,6 +312,28 @@ sed -i '3s|^```tsx$|``` tsx|' "$d/docs/fixture.md"
 landed "$d/docs/fixture.md" '``` tsx' F7
 expect_block "F7 space before the info string" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
 
+# ── MUST_BLOCK: blockquoted fences (origin: Eta, PR #219 comment 7558440335) ──
+d="$(seed q1)"; inject_error "$d" Q1
+sed -i '3,19s|^|> |' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '> ```tsx' Q1
+landed "$d/docs/fixture.md" '> const __etaProbe' Q1
+expect_block "Q1 fence in a blockquote" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
+
+d="$(seed q2)"; inject_error "$d" Q2
+sed -i '3,19s|^|>>|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '>>```tsx' Q2
+landed "$d/docs/fixture.md" '>>const __etaProbe' Q2
+expect_block "Q2 fence in a nested blockquote" "$d" "CHECKED docs/fixture.md:3 1 error(s)" "docs/fixture.md:5:" "TS2322"
+
+d="$(seed q3)"
+sed -i '3,17s|^|> |' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '> ```tsx' Q3
+if [ "$(sed -n 18p "$d/docs/fixture.md")" != '```' ]; then
+  echo "PROBE SETUP FAILURE [Q3]: line 18 is not the unquoted closing fence"
+  exit 2
+fi
+expect_block "Q3 blockquote ends before its fence is closed" "$d" "docs/fixture.md:3" "unterminated"
+
 # ── MUST_BLOCK: inventory counter (origin: Eta, PR #219 comment 7555756119) ───
 d="$(seed c1)"; inject_error "$d" C1
 sed -i '2s|^$|- outer item|; 3,19s|^|    |' "$d/docs/fixture.md"
@@ -319,6 +349,16 @@ d="$(seed c3)"; listing "$d"
 sed -i '19s|^```ts$|```ts-legacy|' "$d/docs/fixture.md"
 landed "$d/docs/fixture.md" '```ts-legacy' C3
 expect_block "C3 language word ts-legacy" "$d" "docs/fixture.md:19" "not compiled"
+
+d="$(seed c4)"; inject_error "$d" C4
+sed -i '3,19s|^|>     |' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '>     ```tsx' C4
+expect_block "C4 quoted opener indented 4 spaces" "$d" "docs/fixture.md:3" "not compiled"
+
+d="$(seed c5)"; inject_error "$d" C5
+sed -i '3s|^|- |; 4,19s|^|  |' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '- ```tsx' C5
+expect_block "C5 opener on a list marker line" "$d" "docs/fixture.md:3" "not compiled"
 
 # ── MUST_BLOCK: ts fences ─────────────────────────────────────────────────────
 d="$(seed t1)"; listing "$d"
@@ -392,7 +432,7 @@ landed "$d/docs/fixture.md" 'skip — probe: deliberately partial example' P3
 expect_pass "P3 skip with reason" "$d" "SKIPPED docs/fixture.md:3 — probe: deliberately partial example"
 
 # The count comes from grep, not from the guard: a language it stopped reading shows here.
-openers="$(cat "$ROOT/README.md" "$ROOT"/docs/*.md | grep -cE '^ {0,3}(```|~~~) *(tsx?|typescript)([^A-Za-z-]|$)')"
+openers="$(cat "$ROOT/README.md" "$ROOT"/docs/*.md | grep -cE '^( {0,3}> ?)* {0,3}(```|~~~) *(tsx?|typescript)([^A-Za-z-]|$)')"
 expect_pass "P4 repository docs" "$ROOT" "TOTAL: fences=$openers "
 
 d="$(seed p5)"; listing "$d"
@@ -402,6 +442,11 @@ d="$(seed p6)"; listing "$d"
 sed -i '19a // docs-typecheck: skip — probe: deliberately partial listing' "$d/docs/fixture.md"
 landed "$d/docs/fixture.md" 'skip — probe: deliberately partial listing' P6
 expect_pass "P6 ts skip with reason" "$d" "SKIPPED docs/fixture.md:19 — probe: deliberately partial listing"
+
+d="$(seed p7)"
+sed -i '3,18s|^|> |; 5s|^> $|>|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '> ```tsx' P7
+expect_pass "P7 clean fence in a blockquote" "$d" "CHECKED docs/fixture.md:3 0 error(s)" "TOTAL: fences=2 "
 
 wait
 echo ""
