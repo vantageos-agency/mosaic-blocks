@@ -462,7 +462,29 @@ refuse_case() {
     log MUST_REFUSE "FAIL — $label — exit=$status"
   fi
 }
+# judge_case <BLOCK|PASS> <label> <expected exit> <text the output must carry> <command run in the clone> [NAME=value ...]
+judge_case() {
+  local pole="MUST_$1" label="$2" want="$3" needle="$4" prepare="$5" output status
+  shift 5
+  if [ "$pole" = MUST_BLOCK ]; then MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1)); else MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1)); fi
+  if ! from_derived "$prepare"; then
+    FAILURES+=("$pole $label — its preparation failed — probe invalid")
+    return 0
+  fi
+  set +e
+  output="$(cd "$CLONE" && "$ENV_BIN" RELEASE_ARTIFACTS_BASE_REF="$base" "$@" "$NODE_BIN" scripts/release-artifacts-guard.mjs 2>&1)"
+  status=$?
+  set -e
+  if [ "$status" -eq "$want" ] && grep -qF -- "$needle" <<<"$output"; then
+    if [ "$pole" = MUST_BLOCK ]; then MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1)); else MUST_PASS_PASS=$((MUST_PASS_PASS + 1)); fi
+    log "$pole" "PASS — $label — exited $status"
+  else
+    FAILURES+=("$pole $label — exit $status, expected $want naming '$needle' — output: $output")
+    log "$pole" "FAIL — $label — exit=$status"
+  fi
+}
 TYPE_A_VERSION='sed -i -E "s/\"version\": \"[^\"]*\"/\"version\": \"9.9.9-alpha\"/" package.json && grep -qF 9.9.9-alpha package.json && git add -- package.json'
+TYPE_A_SOURCE_VERSION='sed -i -E "s/(export const version[^\"]*)\"[^\"]*\"/\1\"9.9.9-alpha\"/" src/version.ts && grep -qF 9.9.9-alpha src/version.ts && git add -- src/version.ts'
 if [ -z "${derived_sha:-}" ]; then
   FAILURES+=("MUST_REFUSE — no derived commit to start from — probe invalid")
 else
@@ -477,24 +499,27 @@ else
   refuse_case "r/ generator check broken" "check-registry-items-drift.mjs" \
     'mkdir -p r && echo "{}" > r/mosaic-probe-widget.json && git add -- r/mosaic-probe-widget.json && git commit -q -m "probe: r item" && echo "throw new Error(\"probe\");" > scripts/check-registry-items-drift.mjs'
   refuse_case "registry.json deleted" "registry.json" 'git rm -q registry.json && git commit -q -m "probe: no registry"'
-  refuse_case "version diff hidden by an attribute" "package.json" \
-    "$TYPE_A_VERSION"' && echo "package.json -diff" > .gitattributes && git add -- .gitattributes && git commit -q -m "probe: hidden version"'
 
-  # Colour in the git configuration puts an escape code before every line: no hunk
-  # header was read, and a typed version passed as "nothing added".
-  MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
-  from_derived "$TYPE_A_VERSION"' && git commit -q -m "probe: typed version"'
-  set +e
-  output="$(cd "$CLONE" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always RELEASE_ARTIFACTS_BASE_REF="$base" node scripts/release-artifacts-guard.mjs 2>&1)"
-  status=$?
-  set -e
-  if [ "$status" -eq 1 ] && grep -qF "9.9.9-alpha" <<<"$output"; then
-    MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
-    log MUST_BLOCK "PASS — typed version refused with color.ui=always"
-  else
-    FAILURES+=("MUST_BLOCK color.ui=always — guard exited $status (expected 1) — output: $output")
-    log MUST_BLOCK "FAIL — typed version with color.ui=always — exit=$status"
-  fi
+  # A typed version is refused however git is told to show the file: colour puts an
+  # escape code before every line, an attribute hides the text, a textconv rewrites it.
+  # A change of mode beside the attribute once read as "a change of mode alone".
+  HIDE='git add -- .gitattributes && git commit -q -m "probe: hidden version"'
+  judge_case BLOCK "typed version, color.ui=always" 1 "9.9.9-alpha" \
+    "$TYPE_A_VERSION"' && git commit -q -m "probe: typed version"' \
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always
+  judge_case BLOCK "typed version, -diff attribute" 1 "9.9.9-alpha" \
+    "$TYPE_A_VERSION && echo 'package.json -diff' > .gitattributes && $HIDE"
+  judge_case BLOCK "typed version, -diff attribute and a change of mode" 1 "9.9.9-alpha" \
+    "$TYPE_A_VERSION && git update-index --chmod=+x package.json && echo 'package.json -diff' > .gitattributes && $HIDE"
+  judge_case BLOCK "typed version, binary attribute and a change of mode" 1 "9.9.9-alpha" \
+    "$TYPE_A_VERSION && git update-index --chmod=+x package.json && echo 'package.json binary' > .gitattributes && $HIDE"
+  judge_case BLOCK "typed src/version.ts, -diff attribute and a change of mode" 1 "9.9.9-alpha" \
+    "$TYPE_A_SOURCE_VERSION && git update-index --chmod=+x src/version.ts && echo 'src/version.ts -diff' > .gitattributes && $HIDE"
+  judge_case BLOCK "typed version, textconv driver" 1 "9.9.9-alpha" \
+    "$TYPE_A_VERSION && echo 'package.json diff=probe' > .gitattributes && $HIDE" \
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.probe.textconv "GIT_CONFIG_VALUE_0=echo hidden; true"
+  judge_case PASS "change of mode alone" 0 "OK" \
+    'git update-index --chmod=+x package.json src/version.ts && git commit -q -m "probe: mode only"'
 fi
 (cd "$CLONE" && git reset -q --hard)
 reg_tools_reset
