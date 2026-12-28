@@ -227,6 +227,31 @@
       ]
     },
     {
+      "name": "mosaic-agent-role-editor",
+      "type": "registry:ui",
+      "title": "MosaicAgentRoleEditor",
+      "description": "MosaicAgentRoleEditor — list, create, edit and delete the agent tool roles of an organisation.",
+      "dependencies": [],
+      "files": [
+        {
+          "path": "src/components/agent-roles/MosaicAgentRoleEditor.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/agent-roles/MosaicAgentRoleForm.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/agent-roles/MosaicAgentRolePicker.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "src/components/agent-roles/agent-role-draft.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "mosaic-alert-dialog",
       "type": "registry:ui",
       "title": "MosaicAlertDialog",

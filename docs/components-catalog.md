@@ -6,7 +6,7 @@ Documented: **85 Mosaic* components + 10 hooks** — a curated subset with usage
 snippets and prop notes, not the full public API. The package (root entry
 `src/index.ts` plus the AG Grid entry `src/grid.ts` and the registry-screen entry
 `src/registre.ts`) exports
-**200** `Mosaic*` components and **333** total named exports; see `README.md`
+**202** `Mosaic*` components and **335** total named exports; see `README.md`
 Section 6 for the complete, machine-checked list of every export.
 
 For mobile-first conventions and the responsive-pair pattern see `docs/mobile-first.md`.
@@ -571,6 +571,15 @@ silently reverted.
 
 ---
 
+## Agent tool roles
+
+Both import from `@vantageos/mosaic-blocks`, are UI only (host data and callbacks) and need no auth provider.
+
+- `MosaicAgentRoleEditor`: list, create, edit and delete agent tool roles. Uses `MosaicButton`, `MosaicCallout`, `MosaicCheckbox`, `MosaicInput`, `MosaicEmptyState`, `MosaicDeleteConfirmationDialog`.
+- `MosaicAgentRolePicker`: choose exactly one role for an agent and show its current role. Uses `MosaicRadioGroup`, `MosaicCallout`, `MosaicEmptyState`.
+
+---
+
 ## Base-UI atoms (T3-C)
 
 | Name | Import path | Description | Mobile variant? | Auth-related? | Depends-on |
@@ -609,8 +618,8 @@ silently reverted.
 ## Documented / exported ratio
 
 This catalog is a **curated subset**, not the full public API. It documents
-**85 `Mosaic*` components** and **10 hooks** <!-- count-exempt: curated-subset figures, NOT derived from src/index.ts; the 180/283 library totals on this same line ARE derived and guarded --> out of the **200** `Mosaic*`
-components (**333** total named exports) that the package's component entries
+**85 `Mosaic*` components** and **10 hooks** <!-- count-exempt: curated-subset figures, NOT derived from src/index.ts; the 180/283 library totals on this same line ARE derived and guarded --> out of the **202** `Mosaic*`
+components (**335** total named exports) that the package's component entries
 (`src/index.ts`, `src/grid.ts`, `src/registre.ts`) actually export. The full 1:1 list lives in `README.md` Section 6, which is guarded
 by a CI test against drift.
 

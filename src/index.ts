@@ -1259,6 +1259,26 @@ export type {
   MosaicHistoryTimelineProps,
 } from "./components/history-timeline/MosaicHistoryTimeline.js";
 
+// ── agent roles: administer the tool roles of agents (UI only, host data) ──
+export { MosaicAgentRoleEditor } from "./components/agent-roles/MosaicAgentRoleEditor.js";
+export type {
+  MosaicAgentRoleDomain,
+  MosaicAgentRoleEditorLabels,
+  MosaicAgentRoleEditorProps,
+  MosaicAgentRoleTool,
+} from "./components/agent-roles/MosaicAgentRoleEditor.js";
+export { MosaicAgentRolePicker } from "./components/agent-roles/MosaicAgentRolePicker.js";
+export type {
+  MosaicAgentRolePickerLabels,
+  MosaicAgentRolePickerProps,
+} from "./components/agent-roles/MosaicAgentRolePicker.js";
+export type {
+  MosaicAgentCurrentRole,
+  MosaicAgentRole,
+  MosaicAgentRoleDomainGrant,
+  MosaicAgentRoleInput,
+} from "./components/agent-roles/agent-role-draft.js";
+
 // ── registre: the registry-screen blocks (HeroUI + lucide) are exported from
 // src/registre.ts (`@vantageos/mosaic-blocks/registre`); GrilleRegistre and its
 // theme helpers (AG Grid) from src/grid.ts (`@vantageos/mosaic-blocks/grid`).
