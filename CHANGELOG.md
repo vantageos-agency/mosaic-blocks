@@ -14,7 +14,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`docs/auth.md`**: `MosaicOrgSwitcherProps` left out two required labels, `triggerAriaLabel` and `noOrgSelectedLabel`, and showed `createOrgLabel` as optional. The listings of `MosaicSignInLayoutProps`, `MosaicSignUpLayoutProps` and `MosaicClerkOrgSwitcherProps` lacked optional props. All now match.
 - **`MosaicAgentComposerOrchestratorProps`**, the props type of `MosaicAgentComposer`, is exported from the root entry.
 - **README**: the package does not ship bilingual text. Every text is a prop you supply; `@vantageos/mosaic-i18n` is a separate, optional package.
-- `pnpm docs:examples` now also compiles `ts` and `typescript` blocks, and compares each listing of an exported type or function with the export.
+- `pnpm docs:examples` now also compiles `ts` and `typescript` blocks, and compares each listing of an exported type or function with the export. It reads the blocks inside quotes (`> `), and names the ones on a list marker line instead of ignoring them.
 
 ### Fixed — the action menus of six blocks work from the keyboard (unreleased)
 

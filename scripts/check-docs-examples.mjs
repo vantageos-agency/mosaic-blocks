@@ -26,17 +26,23 @@
  *     tabs. A different character or a shorter run is content;
  *   - content: the lines between; up to N leading spaces are stripped from
  *     each, N being the opener's indentation (a fence inside a list item);
- *   - an opener inside an open fence is content, whatever it says.
+ *   - an opener inside an open fence is content, whatever it says;
+ *   - blockquotes (§5.1): one or more markers, each 0 to 3 spaces, ">" and one
+ *     optional space, are stripped before the rules above apply. A fence keeps
+ *     the depth it was opened at: that many markers are stripped from its lines,
+ *     and a line with fewer ends the quote, which is reported as an
+ *     unterminated fence even though a renderer would close it.
  *   The extractor reads EVERY fence (all languages) with that grammar, so a
  *   fence of another language cannot swallow or split a compiled one, and keeps
  *   those whose language is tsx, ts or typescript.
  *
  * Inventory counter — deliberately BROADER than the extractor and sharing
  * none of its code: one stateless regex per line, COUNTER_RE below.
- * It differs from the extractor in four ways, each on the over-counting side:
+ * It differs from the extractor in five ways, each on the over-counting side:
  * any indentation (4+ spaces, tabs: a fence in a nested list item), a PREFIX
  * match on the language ("tsx-legacy", "tsconfig" count), no info-string validity
- * rule (a backtick in the info string), and no fence state (an opener-looking
+ * rule (a backtick in the info string), any run of blockquote and list markers
+ * before the fence ("- ```tsx" is not compiled), and no fence state (an opener-looking
  * line inside another fence counts). Every opener it finds must be a ts or tsx
  * fence the extractor read, and the reverse; each one missing on either side
  * is named file:line and fails. A form the extractor does not compile is
@@ -127,10 +133,11 @@ const LANGS = new Map([
 ]);
 // Extractor grammar (CommonMark 0.31.2 §4.5): see the census above.
 const FENCE_OPEN_RE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
+const QUOTE_MARKER_RE = /^ {0,3}> ?/;
 const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 const LANG_WORD_RE = /^[\w+#.-]*/;
 // Broad inventory counter: stateless, independent of the grammar above.
-const COUNTER_RE = /^[ \t]*(?:`{3,}|~{3,})[ \t]*t(?:s|ypescript)/i;
+const COUNTER_RE = /^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*(?:`{3,}|~{3,})[ \t]*t(?:s|ypescript)/i;
 const SKIP_RE = /^\s*\/\/\s*docs-typecheck:\s*skip\s*(?:—|-{1,2})?\s*(.*)$/;
 const EXPECT_RE = /\/\/\s*docs-typecheck:\s*expect-error\s+TS(\d+)\s*(?:—|-{1,2})?\s*(.*)$/;
 const DIRECTIVE_RE = /\/\/\s*docs-typecheck:/;
@@ -225,27 +232,46 @@ function stripIndent(line, n) {
   return line.slice(i);
 }
 
+/** Strip up to `max` blockquote markers; `depth` is how many were there. */
+function stripQuotes(line, max = Number.POSITIVE_INFINITY) {
+  let text = line;
+  let depth = 0;
+  while (depth < max && QUOTE_MARKER_RE.test(text)) {
+    text = text.replace(QUOTE_MARKER_RE, "");
+    depth++;
+  }
+  return { text, depth };
+}
+
 /** Extract every fence of one document (all languages); returns the compiled ones. */
 function extractFences(doc, lines) {
   const fences = [];
   let open = null;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (open === null) {
-      const opener = parseOpener(line);
-      if (opener) open = { ...opener, line: i + 1, body: [] };
-    } else if (isCloser(line, open)) {
-      if (LANGS.has(open.lang)) fences.push(open);
-      open = null;
-    } else {
-      open.body.push(stripIndent(line, open.indent));
-    }
-  }
-  if (open !== null) {
+  const reportUnterminated = () =>
     problems.push(
       `${doc}:${open.line} unterminated ${open.char.repeat(open.size)}${open.info} fence`,
     );
+  for (let i = 0; i < lines.length; i++) {
+    if (open !== null) {
+      const { text, depth } = stripQuotes(lines[i], open.depth);
+      if (depth === open.depth) {
+        if (!isCloser(text, open)) {
+          open.body.push(stripIndent(text, open.indent));
+          continue;
+        }
+        if (LANGS.has(open.lang)) fences.push(open);
+        open = null;
+        continue;
+      }
+      // The blockquote ended inside the fence: this line is read afresh.
+      reportUnterminated();
+      open = null;
+    }
+    const { text, depth } = stripQuotes(lines[i]);
+    const opener = parseOpener(text);
+    if (opener) open = { ...opener, depth, line: i + 1, body: [] };
   }
+  if (open !== null) reportUnterminated();
   return fences;
 }
 
