@@ -17,6 +17,7 @@
  */
 
 import * as React from "react";
+import { ActionMenuItem, ActionMenuList, useActionMenu } from "../dropdown-menu/action-menu.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
 
@@ -197,24 +198,11 @@ export function MosaicAgentCard({
   createdLabel,
   className,
 }: MosaicAgentCardProps) {
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
+  const menu = useActionMenu();
 
   const formattedDate = agent.createdAt
     ? new Date(agent.createdAt).toLocaleDateString()
     : undefined;
-
-  // Close menu on outside click
-  React.useEffect(() => {
-    if (!menuOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [menuOpen]);
 
   return (
     <div
@@ -259,39 +247,36 @@ export function MosaicAgentCard({
           </div>
 
           {/* 3-dot menu */}
-          <div ref={menuRef} className="relative shrink-0">
+          <div {...menu.containerProps} className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setMenuOpen((v) => !v)}
+              {...menu.triggerProps}
               className={cn(
                 "inline-flex h-8 w-8 items-center justify-center rounded-md",
                 "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               )}
               aria-label={agentActionsAriaLabel}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
             >
               <MoreVertIcon />
             </button>
 
-            {menuOpen && (
-              <div
-                role="menu"
+            {menu.open && (
+              <ActionMenuList
+                menu={menu}
                 className={cn(
                   "absolute right-0 top-full z-50 mt-1 min-w-[140px] rounded-md border border-border",
                   "bg-popover py-1 shadow-md",
                 )}
               >
                 {onToggleStatus && (
-                  <button
+                  <ActionMenuItem
                     type="button"
+                    value="toggle-status"
                     role="menuitem"
                     disabled={isLoading}
-                    onClick={() => {
-                      onToggleStatus(agent.id);
-                      setMenuOpen(false);
-                    }}
+                    unavailable={isLoading}
+                    onClick={() => menu.select(() => onToggleStatus(agent.id))}
                     className={cn(
                       "flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground",
                       "hover:bg-accent hover:text-accent-foreground",
@@ -300,37 +285,33 @@ export function MosaicAgentCard({
                   >
                     {agent.isActive ? <PauseIcon /> : <PlayIcon />}
                     {agent.isActive ? deactivateLabel : activateLabel}
-                  </button>
+                  </ActionMenuItem>
                 )}
                 {agent.isEditable && onEdit && (
-                  <button
+                  <ActionMenuItem
                     type="button"
+                    value="edit"
                     role="menuitem"
-                    onClick={() => {
-                      onEdit(agent.id);
-                      setMenuOpen(false);
-                    }}
+                    onClick={() => menu.select(() => onEdit(agent.id))}
                     className="flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
                   >
                     <EditIcon />
                     {editLabel}
-                  </button>
+                  </ActionMenuItem>
                 )}
                 {agent.isEditable && onDelete && (
-                  <button
+                  <ActionMenuItem
                     type="button"
+                    value="delete"
                     role="menuitem"
-                    onClick={() => {
-                      onDelete(agent.id);
-                      setMenuOpen(false);
-                    }}
+                    onClick={() => menu.select(() => onDelete(agent.id))}
                     className="flex w-full items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
                   >
                     <TrashIcon />
                     {deleteLabel}
-                  </button>
+                  </ActionMenuItem>
                 )}
-              </div>
+              </ActionMenuList>
             )}
           </div>
         </div>

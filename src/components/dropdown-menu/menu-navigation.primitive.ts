@@ -1,5 +1,6 @@
 /**
- * menuNavigation — the @ui-sdk/core primitive behind MosaicQuickActionsMenu's keyboard.
+ * menuNavigation — the @ui-sdk/core primitive behind the keyboard of the blocks' own action menus
+ * (internal, not exported; `action-menu.tsx` is its only consumer).
  *
  * Composes two SDK behaviours and nothing else: `createRovingFocus` (one Tab stop,
  * Up/Down between items, Home/End to the ends, wrapping past either end) and
@@ -20,16 +21,26 @@ export interface MenuNavigationState {
   focused: string | null;
 }
 
+export type MenuItemProps = {
+  /** Unique, stable key of the item in its menu: never derived from the label. */
+  value: string;
+  /** True for a disabled item, which the keyboard passes over. */
+  unavailable?: boolean;
+};
+
 export const menuNavigation = definePrimitive({
   name: "mosaic-menu-navigation",
   options: {},
   state: (): MenuNavigationState => ({ focused: null }),
   api: (context) => {
-    const roving = createRovingFocus<MenuNavigationState, { value: string }>(context, {
+    const roving = createRovingFocus<MenuNavigationState, MenuItemProps>(context, {
       slot: "item",
       key: "focused",
       orientation: () => "vertical",
       loop: () => true,
+      // A disabled button cannot take focus: arrows, Home/End and typeahead pass over it.
+      disabled: (item) => !!item.props.unavailable,
+      focusable: (item) => !item.props.unavailable,
     });
     const typeahead = createTypeahead();
     return {
@@ -59,8 +70,8 @@ export const menuNavigation = definePrimitive({
   },
   slots: (slot) => ({
     root: slot({}),
-    item: slot<{ value: string }>({
-      props: { value: "string" },
+    item: slot<MenuItemProps>({
+      props: { value: "string", unavailable: "boolean" },
       attrs: (state, part) => ({
         tabindex: part.api.roving.tabIndex(state, part),
       }),

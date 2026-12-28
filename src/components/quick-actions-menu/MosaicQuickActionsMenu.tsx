@@ -10,23 +10,16 @@
  * - Action items with icon + label
  * - Separator support
  * - Mobile-aware width
- * - Keyboard: roving focus + typeahead through @ui-sdk/core (menu-navigation.primitive.ts)
+ * - Keyboard: roving focus + typeahead through the shared action menu (../dropdown-menu/action-menu.tsx)
  * - All hrefs/routes are props (no next/link hardcoded)
  *
  * next/Link removed → renderItem prop or href + onClick.
  * All debate-specific actions stripped — items are generic props.
  */
 
-import { createParts, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import * as React from "react";
 import { useDevice } from "../device-provider/MosaicDeviceProvider.js";
-import { menuNavigation } from "./menu-navigation.primitive.js";
-
-// Keyboard (UI SDK, `menu-navigation.primitive.ts`): opening moves focus to the
-// first item; Up/Down move between items and wrap, Home/End jump to the ends, a
-// typed character jumps to the next item whose label starts with it; Escape
-// closes and returns focus to the trigger.
-const { Item: MenuItem } = createParts(menuNavigation, { item: "button" });
+import { ActionMenuItem, ActionMenuList, useActionMenu } from "../dropdown-menu/action-menu.js";
 
 // ── Utility ───────────────────────────────────────────────────────────────────
 
@@ -103,29 +96,7 @@ export function MosaicQuickActionsMenu({
   className,
 }: MosaicQuickActionsMenuProps) {
   const { isMobile } = useDevice();
-  const [open, setOpen] = React.useState(false);
-  const ref = React.useRef<HTMLDivElement>(null);
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
-  const navigation = usePrimitive(menuNavigation, {});
-
-  React.useEffect(() => {
-    if (!open) return;
-    const h = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [open]);
-
-  // Items bind in their own effects, which run before this one: the group is complete.
-  React.useEffect(() => {
-    if (open) navigation.api.focusFirst();
-  }, [open, navigation]);
-
-  const close = React.useCallback(() => {
-    setOpen(false);
-    triggerRef.current?.focus();
-  }, []);
+  const menu = useActionMenu();
 
   const itemClass = cn(
     "flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground",
@@ -134,26 +105,79 @@ export function MosaicQuickActionsMenu({
     "min-h-[44px]",
   );
 
-  const menu = usePart(
-    navigation,
-    "root",
-    {},
-    {
-      role: "menu",
-      // Focus lives on the items; the menu itself is focusable only from script.
-      tabIndex: -1,
-      "aria-label": menuTitle,
-      onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        close();
-      },
-      className: cn(
-        "absolute right-0 top-full z-50 mt-1 rounded-md border border-border bg-popover py-1 shadow-md",
-        isMobile ? "w-[min(90vw,280px)]" : "w-56",
-      ),
-      children: (
-        <>
+  function renderAction(action: MosaicQuickAction) {
+    const content = (
+      <>
+        {action.icon}
+        {action.label}
+      </>
+    );
+    if (action.href && renderLink) {
+      const custom = renderLink(action, content, itemClass);
+      // A host link element joins the roving group; anything else renders as given.
+      return React.isValidElement(custom) ? (
+        <ActionMenuItem value={action.id} role="menuitem" render={custom} />
+      ) : (
+        custom
+      );
+    }
+    if (action.href) {
+      return (
+        <ActionMenuItem
+          value={action.id}
+          role="menuitem"
+          // biome-ignore lint/a11y/useAnchorContent: the part renders the icon and label as the link's children
+          render={<a href={action.href} />}
+          className={itemClass}
+          onClick={menu.close}
+        >
+          {content}
+        </ActionMenuItem>
+      );
+    }
+    return (
+      <ActionMenuItem
+        value={action.id}
+        type="button"
+        role="menuitem"
+        onClick={() => menu.select(() => action.onClick?.())}
+        className={itemClass}
+      >
+        {content}
+      </ActionMenuItem>
+    );
+  }
+
+  return (
+    <div
+      {...menu.containerProps}
+      data-slot="quick-actions-menu"
+      className={cn("relative", className)}
+    >
+      <button
+        {...menu.triggerProps}
+        type="button"
+        className={cn(
+          "inline-flex items-center justify-center gap-2 rounded-md border border-border bg-background",
+          "min-h-[44px] min-w-[44px] px-3 py-2 text-sm font-medium text-foreground",
+          "hover:bg-accent hover:text-accent-foreground",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        )}
+        aria-label={label}
+      >
+        {triggerIcon ?? <PlusIcon />}
+        <span className={cn("hidden md:inline")}>{label}</span>
+      </button>
+
+      {menu.open && (
+        <ActionMenuList
+          menu={menu}
+          aria-label={menuTitle}
+          className={cn(
+            "absolute right-0 top-full z-50 mt-1 rounded-md border border-border bg-popover py-1 shadow-md",
+            isMobile ? "w-[min(90vw,280px)]" : "w-56",
+          )}
+        >
           {menuTitle && (
             <div className="px-3 py-1.5">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
@@ -173,78 +197,8 @@ export function MosaicQuickActionsMenu({
           {actions.length === 0 && (
             <p className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyMessage}</p>
           )}
-        </>
-      ),
-    },
-  );
-
-  function renderAction(action: MosaicQuickAction) {
-    const content = (
-      <>
-        {action.icon}
-        {action.label}
-      </>
-    );
-    if (action.href && renderLink) {
-      const custom = renderLink(action, content, itemClass);
-      // A host link element joins the roving group; anything else renders as given.
-      return React.isValidElement(custom) ? (
-        <MenuItem value={action.id} role="menuitem" render={custom} />
-      ) : (
-        custom
-      );
-    }
-    if (action.href) {
-      return (
-        <MenuItem
-          value={action.id}
-          role="menuitem"
-          // biome-ignore lint/a11y/useAnchorContent: the part renders the icon and label as the link's children
-          render={<a href={action.href} />}
-          className={itemClass}
-          onClick={() => setOpen(false)}
-        >
-          {content}
-        </MenuItem>
-      );
-    }
-    return (
-      <MenuItem
-        value={action.id}
-        type="button"
-        role="menuitem"
-        onClick={() => {
-          action.onClick?.();
-          setOpen(false);
-        }}
-        className={itemClass}
-      >
-        {content}
-      </MenuItem>
-    );
-  }
-
-  return (
-    <div ref={ref} data-slot="quick-actions-menu" className={cn("relative", className)}>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          "inline-flex items-center justify-center gap-2 rounded-md border border-border bg-background",
-          "min-h-[44px] min-w-[44px] px-3 py-2 text-sm font-medium text-foreground",
-          "hover:bg-accent hover:text-accent-foreground",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        )}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-      >
-        {triggerIcon ?? <PlusIcon />}
-        <span className={cn("hidden md:inline")}>{label}</span>
-      </button>
-
-      {open && menu}
+        </ActionMenuList>
+      )}
     </div>
   );
 }
