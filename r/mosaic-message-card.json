@@ -5,7 +5,7 @@
   "description": "Generic message/chat card. Sender avatar, like/dislike, bookmark, copy, reply. Compact mode.",
   "dependencies": [],
   "registryDependencies": [
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.56-alpha/r/mosaic-dropdown-menu.json"
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.57-alpha/r/mosaic-dropdown-menu.json"
   ],
   "files": [
     {
