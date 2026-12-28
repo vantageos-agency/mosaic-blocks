@@ -12,8 +12,7 @@
 # SETUP cases (expected exit 2): one command of the probe's setup is made to exit
 # 1 by a shim placed first on PATH. The exit code is deliberately 1, the code a
 # failed verdict uses, so a probe that passes it on is caught.
-# BITE cases (expected exit 1): the guard under test is replaced by one that
-# accepts everything (or, for the version resolver, does nothing).
+# BITE cases (expected exit 1): every refusal of the guard under test exits 0.
 #
 # Each case runs in its own detached worktree, with this checkout's scripts/
 # copied in, so a run never touches the caller's tree. The registry.json probe
@@ -101,7 +100,9 @@ setup_case() { # probe step fail-glob [fake-glob]
 bite_case() { # probe guard-file
   new_case
   if [ ! -f "$TREE/scripts/$2" ]; then could_not_judge "scripts/$2 does not exist"; fi
-  echo 'process.exit(0);' >"$TREE/scripts/$2"
+  # Only its refusals are removed: a probe may also read or import the guard's source.
+  sed -i -E 's/process\.exit\([12]\)/process.exit(0)/; s/process\.exitCode = [12]/process.exitCode = 0/' "$TREE/scripts/$2"
+  if cmp -s "$ROOT/scripts/$2" "$TREE/scripts/$2"; then could_not_judge "scripts/$2 has no refusal to remove"; fi
   run_case "BITE $1" "$TREE" "probe-$1.sh" 1 "FAILURES"
 }
 

@@ -134,6 +134,10 @@ probe_step "guard copy"
 install_guard() {
   cp "$REPO_ROOT/scripts/skills-standard-guard.mjs" "$CLONE/scripts/skills-standard-guard.mjs"
 }
+# Once here, where a failed copy stops the probe. run_guard copies again before each
+# case with `set +e` in force, where the clone's own, older guard would run instead.
+install_guard
+probe_step "cases"
 
 reset_clone() {
   local ref="$1"
