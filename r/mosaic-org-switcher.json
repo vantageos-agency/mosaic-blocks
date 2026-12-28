@@ -5,7 +5,7 @@
   "description": "Presentational org picker dropdown. Current org + avatar in trigger. Pure props — no Clerk. Auth wiring is T1.5.",
   "dependencies": [],
   "registryDependencies": [
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.56-alpha/r/mosaic-dropdown-menu.json"
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.57-alpha/r/mosaic-dropdown-menu.json"
   ],
   "files": [
     {

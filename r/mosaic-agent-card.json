@@ -5,7 +5,7 @@
   "description": "Generic agent/resource card with status toggle, accent dot, 3-dot dropdown menu. All actions are callbacks.",
   "dependencies": [],
   "registryDependencies": [
-    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.56-alpha/r/mosaic-dropdown-menu.json"
+    "https://cdn.jsdelivr.net/npm/@vantageos/mosaic-blocks@0.5.57-alpha/r/mosaic-dropdown-menu.json"
   ],
   "files": [
     {
