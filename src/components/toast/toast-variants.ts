@@ -14,7 +14,7 @@ import { cva } from "class-variance-authority";
  * page, and a translucent one lets the text beneath show through its own.
  */
 export const toastCardVariants = cva(
-  ["flex w-full items-start gap-3 rounded-lg border p-4 shadow-lg sm:max-w-sm"],
+  ["pointer-events-auto flex w-full items-start gap-3 rounded-lg border p-4 shadow-lg sm:max-w-sm"],
   {
     variants: {
       variant: {
@@ -52,7 +52,7 @@ export const toastDismissButtonVariants = cva([
 
 /** Provider stack positioning — anchors the toast stack in a screen corner/edge. */
 export const toastProviderPositionVariants = cva(
-  ["pointer-events-none fixed z-50 flex flex-col gap-2 p-4"],
+  ["pointer-events-none fixed z-50 flex flex-col gap-2 p-4 [&>*]:pointer-events-auto"],
   {
     variants: {
       position: {
