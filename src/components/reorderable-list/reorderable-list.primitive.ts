@@ -38,6 +38,41 @@ export interface ReorderableListOptions {
   reveal?: (key: string) => void;
 }
 
+/**
+ * The index, in the whole order without the dragged row, of a drop after the first
+ * `passed` MOUNTED rows. The SDK's pointer drag counts the rows it can measure, which are
+ * all the rows of a plain list and only a window of a virtualized one.
+ *
+ * `pinned` is the row kept mounted because it holds the Tab stop. It can sit far from the
+ * window; a drop between the two then stays next to the window, where the pointer is.
+ */
+export function pointerDropIndex(
+  rest: readonly string[],
+  isMounted: (key: string) => boolean,
+  passed: number,
+  pinned: string | null,
+): number {
+  const mounted = rest.flatMap((key, index) => (isMounted(key) ? [index] : []));
+  const before = mounted[passed - 1];
+  const after = mounted[passed];
+  if (before === undefined) return after ?? 0;
+  if (after !== undefined && rest[before] === pinned) return after;
+  return before + 1;
+}
+
+/**
+ * True when a key is pressed in a field placed inside a row. The document table has the same
+ * test; importing it here would make a copy install of this list bring that whole table in.
+ */
+function isEditableTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    (target instanceof HTMLElement && target.isContentEditable === true)
+  );
+}
+
 export interface ReorderableListState {
   value: string[];
   focused: string | null;
@@ -80,6 +115,18 @@ export const reorderableList = definePrimitive({
         return custom ? custom(message) : message.label;
       },
     });
+    // The keys of the rows in the DOM: all of them, or the window of a virtualized list.
+    const mounted = new Map<string, HTMLElement>();
+    // The SDK's pointer drag calls `reorder.moveTo` with a count of mounted rows and reads it
+    // as an index in the whole order, right only when every row is mounted. Keyboard moves
+    // already pass a real index and do not come through here.
+    const moveTo = reorder.moveTo;
+    reorder.moveTo = (index) => {
+      const { moving, focused } = context.store.get();
+      if (!moving?.pointer) return moveTo(index);
+      const rest = moving.order.filter((key) => !moving.keys.includes(key));
+      moveTo(pointerDropIndex(rest, (key) => mounted.has(key), index, focused));
+    };
     const search = createTypeahead();
     /**
      * Moves focus to the next item whose label starts with the typed text, over the
@@ -104,7 +151,7 @@ export const reorderableList = definePrimitive({
       }
       return true;
     };
-    return { roving, reorder, typeahead };
+    return { roving, reorder, typeahead, mounted };
   },
   slots: (slot) => ({
     root: slot<
@@ -130,6 +177,8 @@ export const reorderableList = definePrimitive({
       }),
       on: {
         keydown: (event, { el, api, key }) => {
+          // A key pressed in a field placed inside the row belongs to that field.
+          if (isEditableTarget(event.target)) return;
           if (api.reorder.keydown(event, key)) return;
           if (api.typeahead(event, key)) return;
           if (el) api.roving.keydown(event, el);
@@ -138,7 +187,10 @@ export const reorderableList = definePrimitive({
       },
       bind: (el, part) => {
         const cleanups = [part.api.roving.bind(el, part), part.api.reorder.bind(el, part)];
+        const { mounted } = part.api;
+        mounted.set(part.key, el);
         return () => {
+          if (mounted.get(part.key) === el) mounted.delete(part.key);
           for (const cleanup of cleanups) cleanup();
         };
       },
