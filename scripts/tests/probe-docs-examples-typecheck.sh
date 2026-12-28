@@ -62,9 +62,22 @@ GUARD="$ROOT/scripts/check-docs-examples.mjs"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-fail=0
-pass_count=0
+# Each case has its own tree and its own process, so they run a few at a time.
+# A verdict goes to a numbered file, printed in case order at the end; a case
+# that dies without one is caught by the accounting below.
+cores="$(nproc)"
+MAX_JOBS=$((cores < 4 ? cores : 4))
+mkdir "$WORK/verdicts"
 case_count=0
+
+enqueue() { # judge case dir needle...
+  case_count=$((case_count + 1))
+  while [ "$(jobs -rp | wc -l)" -ge "$MAX_JOBS" ]; do wait -n || true; done
+  "$@" >"$WORK/verdicts/$(printf '%03d' "$case_count")" 2>&1 &
+}
+expect_block() { enqueue judge_block "$@"; }
+expect_pass() { enqueue judge_pass "$@"; }
+expect_refuse() { enqueue judge_refuse "$@"; }
 
 seed() {
   local dir="$WORK/$1"
@@ -131,78 +144,65 @@ run_guard() { # dir -> sets OUT, CODE
   set -e
 }
 
-expect_block() { # case dir needle...
+judge_block() { # case dir needle...
   local name="$1" dir="$2"
   shift 2
-  case_count=$((case_count + 1))
   run_guard "$dir"
   if [ "$CODE" -ne 1 ]; then
     echo "FAIL $name: expected exit 1, got $CODE"
     echo "$OUT" | sed 's/^/    /'
-    fail=1
     return
   fi
   for needle in "$@"; do
     if ! grep -qF -- "$needle" <<<"$OUT"; then
       echo "FAIL $name: exit 1 but output does not name: $needle"
       echo "$OUT" | sed 's/^/    /'
-      fail=1
       return
     fi
   done
   echo "BLOCKED $name"
-  pass_count=$((pass_count + 1))
 }
 
-expect_pass() { # case dir needle...
+judge_pass() { # case dir needle...
   local name="$1" dir="$2"
   shift 2
-  case_count=$((case_count + 1))
   run_guard "$dir"
   if [ "$CODE" -ne 0 ]; then
     echo "FAIL $name: expected exit 0, got $CODE"
     echo "$OUT" | sed 's/^/    /'
-    fail=1
     return
   fi
   for needle in "$@"; do
     if ! grep -qF -- "$needle" <<<"$OUT"; then
       echo "FAIL $name: exit 0 but output lacks: $needle"
-      fail=1
       return
     fi
   done
   echo "PASSED $name"
-  pass_count=$((pass_count + 1))
 }
 
-expect_refuse() { # case docs-root needle...
+judge_refuse() { # case docs-root needle...
   local name="$1" dir="$2"
   shift 2
-  case_count=$((case_count + 1))
   run_guard "$dir"
   if [ "$CODE" -ne 2 ]; then
     echo "FAIL $name: expected exit 2, got $CODE"
     echo "$OUT" | sed 's/^/    /'
-    fail=1
     return
   fi
   if grep -qE '^\s+at |node:internal' <<<"$OUT"; then
     echo "FAIL $name: exit 2 but output carries a stack trace"
     echo "$OUT" | sed 's/^/    /'
-    fail=1
     return
   fi
   for needle in "$@"; do
     if ! grep -qF -- "$needle" <<<"$OUT"; then
       echo "FAIL $name: exit 2 but output does not name: $needle"
       echo "$OUT" | sed 's/^/    /'
-      fail=1
       return
     fi
   done
   echo "REFUSED $name"
-  pass_count=$((pass_count + 1))
 }
 
 # inject_error dir: a type error on line 5 of the seeded fixture page, inside the fence
@@ -403,13 +403,13 @@ sed -i '19a // docs-typecheck: skip — probe: deliberately partial listing' "$d
 landed "$d/docs/fixture.md" 'skip — probe: deliberately partial listing' P6
 expect_pass "P6 ts skip with reason" "$d" "SKIPPED docs/fixture.md:19 — probe: deliberately partial listing"
 
+wait
 echo ""
-if [ "$fail" -ne 0 ]; then
-  echo "probe-docs-examples-typecheck: FAIL"
-  exit 1
-fi
+cat "$WORK"/verdicts/*
+pass_count="$(cat "$WORK"/verdicts/* | grep -cE '^(BLOCKED|PASSED|REFUSED) ' || true)"
+echo ""
 if [ "$pass_count" -ne "$case_count" ]; then
-  echo "probe-docs-examples-typecheck: FAIL (case accounting: $pass_count/$case_count)"
+  echo "probe-docs-examples-typecheck: FAIL ($pass_count/$case_count cases)"
   exit 1
 fi
 echo "probe-docs-examples-typecheck: OK ($pass_count/$case_count cases)"
