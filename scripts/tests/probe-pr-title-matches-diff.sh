@@ -64,27 +64,31 @@
 # Usage: bash scripts/tests/probe-pr-title-matches-diff.sh
 set -euo pipefail
 
+# shellcheck source=scripts/tests/lib/probe-exit.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-exit.sh"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # DERIVED, never typed (see probe-release-artifacts-guard.sh's own comment on
 # why an absolute path here is a hand-typed value in disguise, and dies on
 # any runner but the one it was written on).
+probe_step "source repository"
 SOURCE_REPO="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)"
 if [ ! -d "$SOURCE_REPO" ]; then
   echo "probe: cannot resolve a clonable git repository from $REPO_ROOT (got '$SOURCE_REPO')." >&2
   echo "probe: refusing to run — a probe that cannot clone its own material proves NOTHING," >&2
   echo "probe: and a setup failure must never be read as a pass." >&2
-  exit 1
+  exit 2
 fi
+probe_step "scratch directory"
 SCRATCH="$(mktemp -d)"
 CLONE="$SCRATCH/clone"
-trap 'rm -rf "$SCRATCH"' EXIT
+probe_cleanup() { rm -rf "$SCRATCH"; }
 
 MUST_BLOCK_PASS=0
 MUST_BLOCK_TOTAL=0
 MUST_PASS_PASS=0
 MUST_PASS_TOTAL=0
-FAILURES=()
 
 log() { echo "[$1] $2"; }
 
@@ -95,11 +99,13 @@ log() { echo "[$1] $2"; }
 # ---------------------------------------------------------------------------
 PRE_PROBE_DIFF="$(cd "$REPO_ROOT" && git diff --stat)"
 
+probe_step "clone"
 git clone --quiet "$SOURCE_REPO" "$CLONE"
 # --update-head-ok: the clone has the source's checked-out branch checked out
 # too, and without it git refuses the WHOLE fetch ("refusing to fetch into
 # branch ... checked out"), origin/main included. Never silenced: a fetch that
 # fails leaves the probe unable to judge, which is exit 2, never 1 and never 0.
+probe_step "fetch"
 if ! git -C "$CLONE" fetch --quiet --update-head-ok "$SOURCE_REPO" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*'; then
   echo "probe: cannot fetch the refs of $SOURCE_REPO into the clone (git's error above) — could not judge, exit 2." >&2
   exit 2
@@ -108,6 +114,7 @@ fi
 git -C "$CLONE" config user.name "mosaic-blocks probe"
 git -C "$CLONE" config user.email "probe@vantageos.invalid"
 mkdir -p "$CLONE/scripts"
+probe_step "guard copy"
 cp "$REPO_ROOT/scripts/pr-title-matches-diff-guard.mjs" "$CLONE/scripts/pr-title-matches-diff-guard.mjs"
 # The guard imports the shared component-entry reader (and what it imports): part of OUR tool.
 cp "$REPO_ROOT/scripts/docs-counts-shared.mjs" "$CLONE/scripts/docs-counts-shared.mjs"
@@ -125,6 +132,7 @@ run_guard() {
 # Resolve a base commit ONCE for cases that need "any valid ancestor to diff
 # against" (the escape-hatch and empty-claim cases build a fresh commit ON
 # TOP of a real base, rather than replaying a historical commit verbatim).
+probe_step "base commit"
 BASE=""
 for candidate in main origin/main; do
   if (cd "$CLONE" && git rev-parse --verify --quiet "$candidate" >/dev/null); then
@@ -137,6 +145,7 @@ if [ -z "$BASE" ]; then
   echo "probe: refusing to run — a probe with no base has nothing to diff against (could not judge, exit 2)." >&2
   exit 2
 fi
+probe_step "cases"
 
 # ---------------------------------------------------------------------------
 # Helper — replay a REAL historical commit verbatim (full diff, not a single
@@ -152,7 +161,7 @@ replay_commit() {
   (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet -b "$branch" "$parent")
   (cd "$CLONE" && git diff "${parent}" "${sha}" | git apply -)
   if ! grep -qF -- "$landing_anchor" "$CLONE/$landing_file"; then
-    FAILURES+=("$sha — mutation did NOT land in $landing_file (anchor \"$landing_anchor\" absent) — probe invalid")
+    SETUP_FAILURES+=("$sha — mutation did NOT land in $landing_file (anchor \"$landing_anchor\" absent) — probe invalid")
     (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet "$parent" && git branch -D --quiet "$branch")
     return 1
   fi
@@ -235,14 +244,14 @@ if [ -z "$parent" ]; then
   parent="$(cd "$CLONE" && git rev-parse "${sha}^" 2>/dev/null || true)"
 fi
 if [ -z "$parent" ]; then
-  FAILURES+=("MUST_PASS $sha (scope-only match) — could not resolve parent — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS $sha (scope-only match) — could not resolve parent — probe invalid")
   log MUST_PASS "FAIL — $sha — could not resolve parent"
 else
   branch="probe-scope-${sha}"
   (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet -b "$branch" "$parent")
   (cd "$CLONE" && git diff "${parent}" "${sha}" | git apply -)
   if ! (cd "$CLONE" && git status --porcelain -uall | grep -qF "alert-dialog/MosaicAlertDialog.test.tsx"); then
-    FAILURES+=("MUST_PASS $sha — mutation did NOT land (alert-dialog test file not in working tree change) — probe invalid")
+    SETUP_FAILURES+=("MUST_PASS $sha — mutation did NOT land (alert-dialog test file not in working tree change) — probe invalid")
     log MUST_PASS "FAIL — $sha — mutation did not land"
   else
     (cd "$CLONE" && git add -A && git commit --quiet -m "$(git -C "$REPO_ROOT" log -1 --pretty=%B "$sha")")
@@ -301,14 +310,14 @@ MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 sha="f8e4d415a7fb1b768126ea81b24e909cbc7a0486"
 parent="$(cd "$CLONE" && git rev-parse --verify --quiet "${sha}^" 2>/dev/null || true)"
 if [ -z "$parent" ]; then
-  FAILURES+=("MUST_PASS $sha (empty claim, mass refactor) — could not resolve parent — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS $sha (empty claim, mass refactor) — could not resolve parent — probe invalid")
   log MUST_PASS "FAIL — $sha — could not resolve parent"
 else
   branch="probe-noclaim-${sha}"
   (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet -b "$branch" "$parent")
   (cd "$CLONE" && git diff "${parent}" "${sha}" | git apply -)
   if ! (cd "$CLONE" && git status --porcelain -uall | grep -qF "avatar/MosaicAvatar.tsx"); then
-    FAILURES+=("MUST_PASS $sha (empty claim, mass refactor) — mutation did NOT land — probe invalid")
+    SETUP_FAILURES+=("MUST_PASS $sha (empty claim, mass refactor) — mutation did NOT land — probe invalid")
     log MUST_PASS "FAIL — $sha — mutation did not land"
   else
     (cd "$CLONE" && git add -A && git commit --quiet -m "$(git -C "$REPO_ROOT" log -1 --pretty=%B "$sha")")
@@ -338,14 +347,14 @@ MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
 sha="2d49c9d2caa8b77aecccac6af21282234cfa5962"
 parent="$(cd "$CLONE" && git rev-parse --verify --quiet "${sha}^" 2>/dev/null || true)"
 if [ -z "$parent" ]; then
-  FAILURES+=("MUST_BLOCK $sha (literal token, wrong component) — could not resolve parent — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK $sha (literal token, wrong component) — could not resolve parent — probe invalid")
   log MUST_BLOCK "FAIL — $sha — could not resolve parent"
 else
   branch="probe-wrongtoken-${sha}"
   (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet -b "$branch" "$parent")
   (cd "$CLONE" && git diff "${parent}" "${sha}" | git apply -)
   if ! (cd "$CLONE" && git status --porcelain -uall | grep -qF "add-memory-form/MosaicAddMemoryForm.tsx"); then
-    FAILURES+=("MUST_BLOCK $sha (literal token, wrong component) — mutation did NOT land — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK $sha (literal token, wrong component) — mutation did NOT land — probe invalid")
     log MUST_BLOCK "FAIL — $sha — mutation did not land"
   else
     (cd "$CLONE" && git add -A && git commit --quiet -m "$(git -C "$REPO_ROOT" log -1 --pretty=%B "$sha")")
@@ -377,7 +386,7 @@ if [ -z "$parent" ]; then
     (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet -b "$branch" "$parent")
     (cd "$CLONE" && git diff "${parent}" "${sha}" | git apply -)
     if ! (cd "$CLONE" && git status --porcelain | grep -qF "src/version.ts"); then
-      FAILURES+=("MUST_PASS $sha (release, zero-component diff) — mutation did NOT land — probe invalid")
+      SETUP_FAILURES+=("MUST_PASS $sha (release, zero-component diff) — mutation did NOT land — probe invalid")
       parent=""
     else
       (cd "$CLONE" && git add -A && git commit --quiet -m "$(git -C "$REPO_ROOT" log -1 --pretty=%B "$sha")")
@@ -409,14 +418,14 @@ MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 sha="e35488703d5c87fcfa25956b29c8fd63fca7e6f1"
 parent="$(cd "$CLONE" && git rev-parse "${sha}^" 2>/dev/null || true)"
 if [ -z "$parent" ]; then
-  FAILURES+=("MUST_PASS $sha (CI-only, zero-component diff) — could not resolve parent — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS $sha (CI-only, zero-component diff) — could not resolve parent — probe invalid")
   log MUST_PASS "FAIL — $sha — could not resolve parent"
 else
   branch="probe-ci-${sha}"
   (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet -b "$branch" "$parent")
   (cd "$CLONE" && git diff "${parent}" "${sha}" | git apply -)
   if ! (cd "$CLONE" && git status --porcelain -uall | grep -qF ".github/workflows/ci.yml"); then
-    FAILURES+=("MUST_PASS $sha (CI-only) — mutation did NOT land — probe invalid")
+    SETUP_FAILURES+=("MUST_PASS $sha (CI-only) — mutation did NOT land — probe invalid")
     log MUST_PASS "FAIL — $sha — mutation did not land"
   else
     (cd "$CLONE" && git add -A && git commit --quiet -m "$(git -C "$REPO_ROOT" log -1 --pretty=%B "$sha")")
@@ -446,14 +455,14 @@ MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
 sha="2d49c9d2caa8b77aecccac6af21282234cfa5962"
 parent="$(cd "$CLONE" && git rev-parse "${sha}^" 2>/dev/null || true)"
 if [ -z "$parent" ]; then
-  FAILURES+=("MUST_BLOCK prose-marker — could not resolve parent — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK prose-marker — could not resolve parent — probe invalid")
   log MUST_BLOCK "FAIL — prose-marker — could not resolve parent"
 else
   branch="probe-prose-marker-${sha}"
   (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet -b "$branch" "$parent")
   (cd "$CLONE" && git diff "${parent}" "${sha}" | git apply -)
   if ! (cd "$CLONE" && git status --porcelain -uall | grep -qF "add-memory-form/MosaicAddMemoryForm.tsx"); then
-    FAILURES+=("MUST_BLOCK prose-marker — mutation did NOT land — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK prose-marker — mutation did NOT land — probe invalid")
     log MUST_BLOCK "FAIL — prose-marker — mutation did not land"
   else
     (cd "$CLONE" && git add -A && git commit --quiet -m "$(printf 'feat(thread-view): MosaicThreadView (#92)\n\nThe escape hatch here would be a written // allow-title-diff-mismatch: <reason> line — merely explaining that in prose must not disable anything.')")
@@ -480,14 +489,14 @@ MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 sha="2d49c9d2caa8b77aecccac6af21282234cfa5962"
 parent="$(cd "$CLONE" && git rev-parse "${sha}^" 2>/dev/null || true)"
 if [ -z "$parent" ]; then
-  FAILURES+=("MUST_PASS declared-marker — could not resolve parent — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS declared-marker — could not resolve parent — probe invalid")
   log MUST_PASS "FAIL — declared-marker — could not resolve parent"
 else
   branch="probe-declared-marker-${sha}"
   (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet -b "$branch" "$parent")
   (cd "$CLONE" && git diff "${parent}" "${sha}" | git apply -)
   if ! (cd "$CLONE" && git status --porcelain -uall | grep -qF "add-memory-form/MosaicAddMemoryForm.tsx"); then
-    FAILURES+=("MUST_PASS declared-marker — mutation did NOT land — probe invalid")
+    SETUP_FAILURES+=("MUST_PASS declared-marker — mutation did NOT land — probe invalid")
     log MUST_PASS "FAIL — declared-marker — mutation did not land"
   else
     (cd "$CLONE" && git add -A && git commit --quiet -m "$(printf 'feat(thread-view): MosaicThreadView (#92)\n\n// allow-title-diff-mismatch: probe MUST_PASS declared exception case')")
@@ -534,7 +543,7 @@ for case in "${PUSH_BLOCK_CASES[@]}"; do
   IFS=':' read -r sha file <<< "$case"
   MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
   if ! (cd "$CLONE" && git cat-file -e "${sha}:${file}" 2>/dev/null); then
-    FAILURES+=("PUSH-PATH MUST_BLOCK $sha — mutation did NOT land (${file} absent at ${sha}) — probe invalid")
+    SETUP_FAILURES+=("PUSH-PATH MUST_BLOCK $sha — mutation did NOT land (${file} absent at ${sha}) — probe invalid")
     log MUST_BLOCK "FAIL — push-path $sha — real file absent, checkout landing not proven"
     continue
   fi
@@ -557,7 +566,7 @@ MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 sha="52cdb32a5a16b2db4651fd4b1f9adbc283b5af92"
 file="src/components/memory-grid/MosaicMemoryGrid.tsx"
 if ! (cd "$CLONE" && git cat-file -e "${sha}:${file}" 2>/dev/null); then
-  FAILURES+=("PUSH-PATH MUST_PASS $sha (true subject) — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("PUSH-PATH MUST_PASS $sha (true subject) — mutation did NOT land — probe invalid")
   log MUST_PASS "FAIL — push-path $sha — real file absent, checkout landing not proven"
 else
   set +e
@@ -577,7 +586,7 @@ fi
 MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 sha="074de96c14f515024f002f75bbc3020e5ba32b72"
 if ! (cd "$CLONE" && git cat-file -e "${sha}" 2>/dev/null); then
-  FAILURES+=("PUSH-PATH MUST_PASS $sha (release bot) — commit unreachable in clone — probe invalid")
+  SETUP_FAILURES+=("PUSH-PATH MUST_PASS $sha (release bot) — commit unreachable in clone — probe invalid")
   log MUST_PASS "FAIL — push-path $sha — commit unreachable"
 else
   set +e
@@ -597,7 +606,7 @@ fi
 MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 sha="e35488703d5c87fcfa25956b29c8fd63fca7e6f1"
 if ! (cd "$CLONE" && git cat-file -e "${sha}" 2>/dev/null); then
-  FAILURES+=("PUSH-PATH MUST_PASS $sha (scripts/CI-only) — commit unreachable in clone — probe invalid")
+  SETUP_FAILURES+=("PUSH-PATH MUST_PASS $sha (scripts/CI-only) — commit unreachable in clone — probe invalid")
   log MUST_PASS "FAIL — push-path $sha — commit unreachable"
 else
   set +e
@@ -644,7 +653,7 @@ PR_PATH_PASS=0
 sha="2d49c9d2caa8b77aecccac6af21282234cfa5962"
 base="$(cd "$CLONE" && git rev-parse --verify --quiet "${sha}^" 2>/dev/null || true)"
 if [ -z "$base" ]; then
-  FAILURES+=("PR-PATH fixture $sha — could not resolve parent — probe invalid")
+  SETUP_FAILURES+=("PR-PATH fixture $sha — could not resolve parent — probe invalid")
   log PR_PATH "FAIL — fixture $sha — could not resolve parent"
 else
   PR_PATH_TOTAL=$((PR_PATH_TOTAL + 1))
@@ -659,7 +668,7 @@ else
   cp "$REPO_ROOT/scripts/docs-counts-shared.mjs" "$CLONE/scripts/docs-counts-shared.mjs"
   cp "$REPO_ROOT/scripts/source-tokens-shared.mjs" "$CLONE/scripts/source-tokens-shared.mjs"
   if ! (cd "$CLONE" && git log -1 --format=%s | grep -qF "Merge ${sha} into ${base}"); then
-    FAILURES+=("PR-PATH fixture $sha — synthetic merge subject did NOT land — probe invalid")
+    SETUP_FAILURES+=("PR-PATH fixture $sha — synthetic merge subject did NOT land — probe invalid")
     log PR_PATH "FAIL — fixture $sha — synthetic merge subject absent"
   else
     # (a) no override: guard reads the synthetic subject (zero literal
@@ -701,12 +710,12 @@ fi
 sha="52cdb32a5a16b2db4651fd4b1f9adbc283b5af92"
 base="$(cd "$CLONE" && git rev-parse --verify --quiet "${sha}^" 2>/dev/null || true)"
 if [ -z "$base" ]; then
-  FAILURES+=("PR-PATH honest-title fixture $sha — could not resolve parent — probe invalid")
+  SETUP_FAILURES+=("PR-PATH honest-title fixture $sha — could not resolve parent — probe invalid")
   log PR_PATH "FAIL — honest-title fixture $sha — could not resolve parent"
 else
   PR_PATH_TOTAL=$((PR_PATH_TOTAL + 1))
   if ! (cd "$CLONE" && git cat-file -e "${sha}:src/components/memory-grid/MosaicMemoryGrid.tsx" 2>/dev/null); then
-    FAILURES+=("PR-PATH honest-title fixture $sha — real file absent, landing not proven — probe invalid")
+    SETUP_FAILURES+=("PR-PATH honest-title fixture $sha — real file absent, landing not proven — probe invalid")
     log PR_PATH "FAIL — honest-title fixture $sha — landing not proven"
   else
     cp "$REPO_ROOT/scripts/pr-title-matches-diff-guard.mjs" "$CLONE/scripts/pr-title-matches-diff-guard.mjs"
@@ -730,8 +739,9 @@ fi
 
 echo ""
 echo "PR-PATH (defect 2): $PR_PATH_PASS/$PR_PATH_TOTAL"
-if [ "$PR_PATH_PASS" -ne "$PR_PATH_TOTAL" ]; then
-  FAILURES+=("PR-PATH sweep — $PR_PATH_PASS/$PR_PATH_TOTAL — not all cases passed")
+# A case that did not pass has said why; a missing one that said nothing was not judged.
+if [ "$PR_PATH_PASS" -ne "$PR_PATH_TOTAL" ] && [ "$((${#FAILURES[@]} + ${#SETUP_FAILURES[@]}))" -eq 0 ]; then
+  SETUP_FAILURES+=("PR-PATH sweep — $PR_PATH_PASS/$PR_PATH_TOTAL — a case is missing and none says why")
 fi
 
 # ===========================================================================
@@ -789,7 +799,7 @@ MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 1))
 refuse_setup
 BOGUS_HEAD="0000000000000000000000000000000000dead"
 if (cd "$CLONE" && git cat-file -e "$BOGUS_HEAD" 2>/dev/null); then
-  FAILURES+=("MUST_REFUSE unresolvable-HEAD_REF — bogus SHA unexpectedly resolves — probe invalid, cannot inject this failure")
+  SETUP_FAILURES+=("MUST_REFUSE unresolvable-HEAD_REF — bogus SHA unexpectedly resolves — probe invalid, cannot inject this failure")
   log MUST_REFUSE "FAIL — unresolvable-HEAD_REF — mutation did not land (bogus SHA resolves)"
 else
   set +e
@@ -810,7 +820,7 @@ MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 1))
 refuse_setup
 BOGUS_BASE="0000000000000000000000000000000000beef"
 if (cd "$CLONE" && git cat-file -e "$BOGUS_BASE" 2>/dev/null); then
-  FAILURES+=("MUST_REFUSE unresolvable-BASE_REF — bogus SHA unexpectedly resolves — probe invalid, cannot inject this failure")
+  SETUP_FAILURES+=("MUST_REFUSE unresolvable-BASE_REF — bogus SHA unexpectedly resolves — probe invalid, cannot inject this failure")
   log MUST_REFUSE "FAIL — unresolvable-BASE_REF — mutation did not land (bogus SHA resolves)"
 else
   set +e
@@ -835,10 +845,10 @@ MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 1))
 refuse_setup
 BLOB_SHA="$(cd "$CLONE" && git rev-parse "${BASE}:package.json" 2>/dev/null || true)"
 if [ -z "$BLOB_SHA" ]; then
-  FAILURES+=("MUST_REFUSE non-commit-BASE_REF — could not resolve package.json's own blob SHA — probe invalid")
+  SETUP_FAILURES+=("MUST_REFUSE non-commit-BASE_REF — could not resolve package.json's own blob SHA — probe invalid")
   log MUST_REFUSE "FAIL — non-commit-BASE_REF — could not resolve blob SHA"
 elif ! (cd "$CLONE" && git cat-file -t "$BLOB_SHA" 2>/dev/null | grep -qF "blob"); then
-  FAILURES+=("MUST_REFUSE non-commit-BASE_REF — $BLOB_SHA is not a blob — mutation did not land as intended — probe invalid")
+  SETUP_FAILURES+=("MUST_REFUSE non-commit-BASE_REF — $BLOB_SHA is not a blob — mutation did not land as intended — probe invalid")
   log MUST_REFUSE "FAIL — non-commit-BASE_REF — resolved object is not a blob"
 else
   set +e
@@ -862,7 +872,7 @@ MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 1))
 sha="2d49c9d2caa8b77aecccac6af21282234cfa5962"
 base_for_pr="$(cd "$CLONE" && git rev-parse --verify --quiet "${sha}^" 2>/dev/null || true)"
 if [ -z "$base_for_pr" ]; then
-  FAILURES+=("MUST_REFUSE withheld-PR-subject — could not resolve parent of $sha — probe invalid")
+  SETUP_FAILURES+=("MUST_REFUSE withheld-PR-subject — could not resolve parent of $sha — probe invalid")
   log MUST_REFUSE "FAIL — withheld-PR-subject — could not resolve parent"
 else
   refuse_setup
@@ -895,12 +905,12 @@ subset_case() {
   parent="$(cd "$CLONE" && git rev-parse --verify --quiet "${sha}^" 2>/dev/null || true)"
   case "$expect" in block) MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1)) ;; pass) MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1)) ; ;; esac
   if [ -z "$parent" ]; then
-    FAILURES+=("SUBSET $label — could not resolve parent of $sha — probe invalid"); log SUBSET "FAIL — $label — no parent"; return 0
+    SETUP_FAILURES+=("SUBSET $label — could not resolve parent of $sha — probe invalid"); log SUBSET "FAIL — $label — no parent"; return 0
   fi
   (cd "$CLONE" && git reset --hard --quiet && git clean -fdq && git checkout --quiet -b "$branch" "$parent")
   (cd "$CLONE" && git diff "${parent}" "${sha}" | git apply -)
   if ! (cd "$CLONE" && git status --porcelain -uall | grep -qF "$landing"); then
-    FAILURES+=("SUBSET $label — mutation did NOT land ($landing absent) — probe invalid"); log SUBSET "FAIL — $label — did not land"
+    SETUP_FAILURES+=("SUBSET $label — mutation did NOT land ($landing absent) — probe invalid"); log SUBSET "FAIL — $label — did not land"
     cleanup_branch "$branch" "$parent"; return 0
   fi
   (cd "$CLONE" && git add -A && git commit --quiet -m "$title")
@@ -966,8 +976,9 @@ echo "==================== PROBE SUMMARY ===================="
 echo "MUST_BLOCK:  $MUST_BLOCK_PASS/$MUST_BLOCK_TOTAL"
 echo "MUST_PASS:   $MUST_PASS_PASS/$MUST_PASS_TOTAL"
 echo "MUST_REFUSE: $MUST_REFUSE_PASS/$MUST_REFUSE_TOTAL"
-if [ "$MUST_REFUSE_PASS" -ne "$MUST_REFUSE_TOTAL" ]; then
-  FAILURES+=("MUST_REFUSE sweep — $MUST_REFUSE_PASS/$MUST_REFUSE_TOTAL — not all cases refused correctly")
+# A case that did not pass has said why; a missing one that said nothing was not judged.
+if [ "$MUST_REFUSE_PASS" -ne "$MUST_REFUSE_TOTAL" ] && [ "$((${#FAILURES[@]} + ${#SETUP_FAILURES[@]}))" -eq 0 ]; then
+  SETUP_FAILURES+=("MUST_REFUSE sweep — $MUST_REFUSE_PASS/$MUST_REFUSE_TOTAL — a case is missing and none says why")
 fi
 echo "Restoration ($REPO_ROOT diff before vs after probe, must be IDENTICAL):"
 if [ "$PRE_PROBE_DIFF" != "$POST_PROBE_DIFF" ]; then
@@ -980,12 +991,7 @@ else
   echo "unchanged (pre-existing diff, if any, preserved byte-for-byte)."
 fi
 
-if [ "${#FAILURES[@]}" -gt 0 ]; then
-  echo ""
-  echo "FAILURES (${#FAILURES[@]}):"
-  for f in "${FAILURES[@]}"; do echo "  - $f"; done
-  exit 1
-fi
+probe_finish
 
 echo ""
 echo "ALL BIPOLAR CASES PASSED — false positives: 0"

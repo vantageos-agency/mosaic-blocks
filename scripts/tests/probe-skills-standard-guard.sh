@@ -53,6 +53,9 @@
 # Usage: bash scripts/tests/probe-skills-standard-guard.sh
 set -euo pipefail
 
+# shellcheck source=scripts/tests/lib/probe-exit.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-exit.sh"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # Resolved via git itself — a WORKTREE's .git is a file, not a directory;
@@ -60,26 +63,28 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # probe-release-artifacts-guard.sh for the identical fix and the incident
 # that forced it (a hand-typed absolute path that only resolved on the
 # author's own machine).
+probe_step "source repository"
 SOURCE_REPO="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)"
 if [ ! -d "$SOURCE_REPO" ]; then
   echo "probe: cannot resolve a clonable git repository from $REPO_ROOT (got '$SOURCE_REPO')." >&2
   echo "probe: refusing to run — a probe that cannot clone its own material proves NOTHING." >&2
-  exit 1
+  exit 2
 fi
+probe_step "scratch directory"
 SCRATCH="$(mktemp -d)"
 CLONE="$SCRATCH/clone"
-trap 'rm -rf "$SCRATCH"' EXIT
+probe_cleanup() { rm -rf "$SCRATCH"; }
 
 MUST_BLOCK_PASS=0
 MUST_BLOCK_TOTAL=0
 MUST_PASS_PASS=0
 MUST_PASS_TOTAL=0
-FAILURES=()
 
 log() { echo "[$1] $2"; }
 
 PRE_PROBE_DIFF="$(cd "$REPO_ROOT" && git diff --stat)"
 
+probe_step "clone"
 git clone --quiet "$SOURCE_REPO" "$CLONE"
 # TWO separate fetches, in this order. `git clone <path>` maps the SOURCE's
 # `refs/heads/*` onto the clone's `refs/remotes/origin/*` — so if the source
@@ -92,6 +97,7 @@ git clone --quiet "$SOURCE_REPO" "$CLONE"
 # refuses the whole fetch ("refusing to fetch into branch ... checked out").
 # Neither is silenced: a fetch that fails leaves the probe unable to judge,
 # which is exit 2, never 1 and never 0.
+probe_step "fetch"
 if ! git -C "$CLONE" fetch --quiet "$SOURCE_REPO" '+refs/remotes/origin/*:refs/remotes/origin/*'; then
   echo "probe: cannot fetch the remote-tracking refs of $SOURCE_REPO into the clone (git's error above) — could not judge, exit 2." >&2
   exit 2
@@ -111,6 +117,7 @@ git -C "$CLONE" config user.email "probe@vantageos.invalid"
 # the remote-tracking ref is not a style choice here, it is the only
 # resolution that is not itself a hand-typed assumption about which local
 # branch happens to be fresh.
+probe_step "base commit"
 base=""
 for candidate in origin/main main; do
   if (cd "$CLONE" && git rev-parse --verify --quiet "$candidate" >/dev/null); then
@@ -122,6 +129,7 @@ if [ -z "$base" ]; then
   echo "probe: no base commit resolvable (tried: origin/main, main) in the clone — could not judge, exit 2." >&2
   exit 2
 fi
+probe_step "guard copy"
 
 install_guard() {
   cp "$REPO_ROOT/scripts/skills-standard-guard.mjs" "$CLONE/scripts/skills-standard-guard.mjs"
@@ -232,7 +240,7 @@ cat > "$CLONE/skills/better-typography/evals/evals.json" <<EOF
 EOF
 (cd "$CLONE" && git add -- skills/better-typography/evals/evals.json && git commit --quiet -m "probe: inject evals=[] on real shipped better-typography")
 if ! grep -qF '"evals": []' "$CLONE/skills/better-typography/evals/evals.json"; then
-  FAILURES+=("MUST_BLOCK evals-empty — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK evals-empty — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$baseline_sha" HEAD 2>&1)"
@@ -260,7 +268,7 @@ baseline_sha="$(cd "$CLONE" && git rev-parse HEAD)"
 printf '\n## SELLABLE AS\n\nMaps to the internal perello-better-ui plugin.\n' >> "$CLONE/skills/better-ui/SKILL.md"
 (cd "$CLONE" && git add -- skills/better-ui/SKILL.md && git commit --quiet -m "probe: inject SELLABLE AS heading on real shipped better-ui")
 if ! grep -qF '## SELLABLE AS' "$CLONE/skills/better-ui/SKILL.md"; then
-  FAILURES+=("MUST_BLOCK sellable-heading — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK sellable-heading — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$baseline_sha" HEAD 2>&1)"
@@ -289,7 +297,7 @@ baseline_sha="$(cd "$CLONE" && git rev-parse HEAD)"
 sed -i '/^description: /d' "$CLONE/skills/vantage-design-system/SKILL.md"
 (cd "$CLONE" && git add -- skills/vantage-design-system/SKILL.md && git commit --quiet -m "probe: delete description: field on real shipped vantage-design-system")
 if grep -q '^description: ' "$CLONE/skills/vantage-design-system/SKILL.md"; then
-  FAILURES+=("MUST_BLOCK missing-field — mutation did NOT land (description: still present) — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK missing-field — mutation did NOT land (description: still present) — probe invalid")
 else
   set +e
   output="$(run_guard "$baseline_sha" HEAD 2>&1)"
@@ -318,7 +326,7 @@ baseline_sha="$(cd "$CLONE" && git rev-parse HEAD)"
 git -C "$CLONE" mv skills/better-colors/color-conversion.md skills/better-colors/color-conversion-renamed.md
 (cd "$CLONE" && git commit --quiet -m "probe: rename real linked file on shipped better-colors, dangling the SKILL.md link")
 if [ -f "$CLONE/skills/better-colors/color-conversion.md" ]; then
-  FAILURES+=("MUST_BLOCK dangling-link — mutation did NOT land (color-conversion.md still present) — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK dangling-link — mutation did NOT land (color-conversion.md still present) — probe invalid")
 else
   set +e
   output="$(run_guard "$baseline_sha" HEAD 2>&1)"
@@ -342,7 +350,7 @@ reset_clone "$base"
 echo "// probe: harmless non-skill change" > "$CLONE/src/probe-harmless.ts"
 (cd "$CLONE" && git add -- src/probe-harmless.ts && git commit --quiet -m "feat(probe): harmless non-skill change")
 if ! grep -qF "probe: harmless" "$CLONE/src/probe-harmless.ts"; then
-  FAILURES+=("MUST_PASS no-skills-touched — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS no-skills-touched — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$base" HEAD 2>&1)"
@@ -378,7 +386,7 @@ EOF
 write_compliant_evals "probe-compliant-skill" "probe-compliant-skill"
 (cd "$CLONE" && git add -- skills/probe-compliant-skill && git commit --quiet -m "feat(probe): add fully compliant probe-compliant-skill")
 if ! grep -qF "probe-compliant-skill" "$CLONE/skills/probe-compliant-skill/SKILL.md"; then
-  FAILURES+=("MUST_PASS compliant-skill — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS compliant-skill — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$base" HEAD 2>&1)"
@@ -411,7 +419,7 @@ description: deliberately missing version and evals, and no trigger clause.
 EOF
 (cd "$CLONE" && git add -- skills/probe-noncompliant-skill && git commit --quiet -m "$(printf 'feat(probe): intentionally non-conformant probe skill\n\n// allow-skills-standard: probe MUST_PASS escape-hatch case')")
 if ! grep -qF "probe-noncompliant-skill" "$CLONE/skills/probe-noncompliant-skill/SKILL.md"; then
-  FAILURES+=("MUST_PASS marker-escape-hatch — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS marker-escape-hatch — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$base" HEAD 2>&1)"
@@ -445,7 +453,7 @@ description: deliberately missing version and evals, no trigger clause.
 EOF
 (cd "$CLONE" && git add -- skills/probe-prose-marker-skill && git commit --quiet -m "$(printf 'feat(probe): a commit that only DESCRIBES the escape hatch in prose\n\nThe escape hatch is a written // allow-skills-standard: <reason> line at the\nstart of a line in the HEAD commit — quoting it here, in prose, must not disable anything.')")
 if ! grep -qF "probe-prose-marker-skill" "$CLONE/skills/probe-prose-marker-skill/SKILL.md"; then
-  FAILURES+=("MUST_BLOCK prose-marker — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK prose-marker — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$base" HEAD 2>&1)"
@@ -470,7 +478,7 @@ reset_clone "$base"
 git -C "$CLONE" rm -rq skills >/dev/null
 (cd "$CLONE" && git commit --quiet -m "probe: remove skills/ entirely to force the exit-2 pole")
 if [ -d "$CLONE/skills" ]; then
-  FAILURES+=("EXIT2 no-skills-dir — mutation did NOT land (skills/ still present) — probe invalid")
+  SETUP_FAILURES+=("EXIT2 no-skills-dir — mutation did NOT land (skills/ still present) — probe invalid")
 else
   set +e
   output="$(run_guard "$base" HEAD 2>&1)"
@@ -500,7 +508,7 @@ baseline_sha="$(cd "$CLONE" && git rev-parse HEAD)"
 chmod 755 "$CLONE/skills/better-colors/SKILL.md"
 (cd "$CLONE" && git add -- skills/better-colors/SKILL.md && git commit --quiet -m "probe: mode-only touch on VENDORED better-colors/SKILL.md (content byte-identical)")
 if ! git -C "$CLONE" diff --name-only "$baseline_sha" HEAD | grep -qF "skills/better-colors/SKILL.md"; then
-  FAILURES+=("MUST_PASS vendored-mode-touch — mutation did NOT land (file absent from diff) — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS vendored-mode-touch — mutation did NOT land (file absent from diff) — probe invalid")
 else
   set +e
   output="$(run_guard "$baseline_sha" HEAD 2>&1)"
@@ -530,7 +538,7 @@ baseline_sha="$(cd "$CLONE" && git rev-parse HEAD)"
 printf '\n<!-- probe: trivial comment injected into VENDORED content -->\n' >> "$CLONE/skills/better-ui/SKILL.md"
 (cd "$CLONE" && git add -- skills/better-ui/SKILL.md && git commit --quiet -m "probe: trivial comment edit on real shipped VENDORED better-ui/SKILL.md")
 if ! grep -qF "probe: trivial comment injected" "$CLONE/skills/better-ui/SKILL.md"; then
-  FAILURES+=("MUST_BLOCK vendored-modified — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK vendored-modified — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$baseline_sha" HEAD 2>&1)"
@@ -568,7 +576,7 @@ EOF
 regen_vendored_manifest probe-fake-vendored-skill
 (cd "$CLONE" && git add -- skills/probe-fake-vendored-skill skills/VENDORED.json && git commit --quiet -m "probe: home-grown skill self-declares VENDORED in the SAME diff that introduces it")
 if ! grep -qF "probe-fake-vendored-skill" "$CLONE/skills/VENDORED.json"; then
-  FAILURES+=("MUST_BLOCK fake-vendored-self-declare — mutation did NOT land (manifest entry absent) — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK fake-vendored-self-declare — mutation did NOT land (manifest entry absent) — probe invalid")
 else
   set +e
   output="$(run_guard "$baseline_sha" HEAD 2>&1)"
@@ -617,9 +625,9 @@ fs.writeFileSync(manifestPath, JSON.stringify(m, null, 2) + '\n');
 "
 (cd "$CLONE" && git add -- skills/VENDORED.json && git commit --quiet -m "probe: ATTACK — phantom VENDORED entry 'evil-home-skill', no directory touched, no skills/<name>/ path in this diff at all")
 if ! grep -qF "evil-home-skill" "$CLONE/skills/VENDORED.json"; then
-  FAILURES+=("MUST_BLOCK phantom-manifest-entry — mutation did NOT land (entry absent) — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK phantom-manifest-entry — mutation did NOT land (entry absent) — probe invalid")
 elif [ -d "$CLONE/skills/evil-home-skill" ]; then
-  FAILURES+=("MUST_BLOCK phantom-manifest-entry — probe invalid: skills/evil-home-skill/ exists on disk, this pole requires it to be ABSENT")
+  SETUP_FAILURES+=("MUST_BLOCK phantom-manifest-entry — probe invalid: skills/evil-home-skill/ exists on disk, this pole requires it to be ABSENT")
 else
   set +e
   output="$(run_guard "$baseline_sha" HEAD 2>&1)"
@@ -656,12 +664,7 @@ else
   echo "unchanged (pre-existing diff, if any, preserved byte-for-byte)."
 fi
 
-if [ "${#FAILURES[@]}" -gt 0 ]; then
-  echo ""
-  echo "FAILURES (${#FAILURES[@]}):"
-  for f in "${FAILURES[@]}"; do echo "  - $f"; done
-  exit 1
-fi
+probe_finish
 
 echo ""
 echo "ALL BIPOLAR CASES PASSED — false positives: 0"

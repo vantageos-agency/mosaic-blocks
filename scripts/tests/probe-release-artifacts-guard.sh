@@ -24,6 +24,9 @@
 # Usage: bash scripts/tests/probe-release-artifacts-guard.sh
 set -euo pipefail
 
+# shellcheck source=scripts/tests/lib/probe-exit.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-exit.sh"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # DERIVED, never typed — and the correction is the point.
@@ -43,22 +46,23 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # WORKTREE, whose .git is a file pointing elsewhere — cloning that yields a repo
 # with no `main` ref. Asking git for the common dir covers both, and asking is
 # exactly the point: the value is resolved, never assumed.
+probe_step "source repository"
 SOURCE_REPO="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)"
 if [ ! -d "$SOURCE_REPO" ]; then
   echo "probe: cannot resolve a clonable git repository from $REPO_ROOT (got '$SOURCE_REPO')." >&2
   echo "probe: refusing to run — a probe that cannot clone its own material proves NOTHING," >&2
   echo "probe: and a setup failure must never be read as a pass." >&2
-  exit 1
+  exit 2
 fi
+probe_step "scratch directory"
 SCRATCH="$(mktemp -d)"
 CLONE="$SCRATCH/clone"
-trap 'rm -rf "$SCRATCH"' EXIT
+probe_cleanup() { rm -rf "$SCRATCH"; }
 
 MUST_BLOCK_PASS=0
 MUST_BLOCK_TOTAL=0
 MUST_PASS_PASS=0
 MUST_PASS_TOTAL=0
-FAILURES=()
 
 log() { echo "[$1] $2"; }
 
@@ -73,6 +77,7 @@ log() { echo "[$1] $2"; }
 # in-progress, not-yet-committed edits that are none of this probe's business).
 PRE_PROBE_DIFF="$(cd "$REPO_ROOT" && git diff --stat)"
 
+probe_step "clone"
 git clone --quiet "$SOURCE_REPO" "$CLONE"
 
 # `git clone` copies LOCAL branches only. A CI runner checking out a
@@ -83,6 +88,7 @@ git clone --quiet "$SOURCE_REPO" "$CLONE"
 # too, and without it git refuses the WHOLE fetch ("refusing to fetch into
 # branch ... checked out"), origin/main included. Never silenced: a fetch that
 # fails leaves the probe unable to judge, which is exit 2, never 1 and never 0.
+probe_step "fetch"
 if ! git -C "$CLONE" fetch --quiet --update-head-ok "$SOURCE_REPO" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*'; then
   echo "probe: cannot fetch the refs of $SOURCE_REPO into the clone (git's error above) — could not judge, exit 2." >&2
   exit 2
@@ -94,6 +100,7 @@ fi
 # carries what it needs instead of borrowing it from wherever it happens to run.
 git -C "$CLONE" config user.name "mosaic-blocks probe"
 git -C "$CLONE" config user.email "probe@vantageos.invalid"
+probe_step "guard copy"
 cp "$REPO_ROOT/scripts/release-artifacts-guard.mjs" "$CLONE/scripts/release-artifacts-guard.mjs"
 # The guard imports its count-claim detection from docs-counts-shared.mjs — the
 # two are ONE tool, not separable. When this branch extends the shared module's
@@ -160,6 +167,7 @@ BLOCK_CASES=(
   "bc79eda:src/version.ts:0.5.18-alpha"
 )
 
+probe_step "cases"
 for case in "${BLOCK_CASES[@]}"; do
   IFS=':' read -r sha file anchor <<< "$case"
   MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
@@ -172,7 +180,7 @@ for case in "${BLOCK_CASES[@]}"; do
 
   # Assert the mutation LANDED before trusting any verdict.
   if ! grep -qF -- "$anchor" "$CLONE/$file"; then
-    FAILURES+=("MUST_BLOCK $sha:$file — mutation did NOT land (anchor \"$anchor\" absent) — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK $sha:$file — mutation did NOT land (anchor \"$anchor\" absent) — probe invalid")
   else
     (cd "$CLONE" && git add -- "$file" && git commit --quiet -m "probe: replay $sha's $file hunk")
     set +e
@@ -200,6 +208,7 @@ MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 # checking out a pull_request lands on a DETACHED head and carries `origin/main`
 # only. Assuming `main` here is the same disease as the hand-typed absolute path
 # two blocks up — a value that happens to exist where the author sits.
+probe_step "base commit"
 base=""
 for candidate in main origin/main; do
   if (cd "$CLONE" && git rev-parse --verify --quiet "$candidate" >/dev/null); then
@@ -213,11 +222,12 @@ if [ -z "$base" ]; then
   echo "probe: and a setup failure must never be read as a pass (could not judge, exit 2)." >&2
   exit 2
 fi
+probe_step "cases"
 (cd "$CLONE" && git checkout -- scripts/release-artifacts-guard.mjs 2>/dev/null || rm -f scripts/release-artifacts-guard.mjs; git checkout -- scripts/docs-counts-shared.mjs 2>/dev/null || rm -f scripts/docs-counts-shared.mjs; git checkout -- scripts/docs-counts.mjs 2>/dev/null || rm -f scripts/docs-counts.mjs; git clean -fdq && git checkout --quiet -b probe-pass-clean "$base")
 echo "// probe: harmless new file, no release artifact touched" > "$CLONE/src/probe-harmless.ts"
 (cd "$CLONE" && git add -- src/probe-harmless.ts && git commit --quiet -m "feat(probe): harmless component-only change")
 if ! grep -qF "probe: harmless" "$CLONE/src/probe-harmless.ts"; then
-  FAILURES+=("MUST_PASS clean-diff — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS clean-diff — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$base" 2>&1)"
@@ -242,7 +252,7 @@ MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 sed -i 's/"version": "[^"]*"/"version": "9.9.9-alpha"/' "$CLONE/package.json"
 (cd "$CLONE" && git add -- package.json && git commit --quiet -m "$(printf 'chore(release): bump to 9.9.9-alpha\n\n// allow-release-artifacts: probe MUST_PASS release marker case')")
 if ! grep -qF '9.9.9-alpha' "$CLONE/package.json"; then
-  FAILURES+=("MUST_PASS release-marker — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS release-marker — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$base" 2>&1)"
@@ -275,7 +285,7 @@ MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
 sed -i 's/"version": "[^"]*"/"version": "9.9.9-alpha"/' "$CLONE/package.json"
 (cd "$CLONE" && git add -- package.json && git commit --quiet -m "$(printf 'feat(x): a component PR whose message merely DESCRIBES the escape hatch\n\nThe escape hatch is a written // allow-release-artifacts: <reason> line in the\nHEAD commit — quoting it here, in prose, must not disable anything.')")
 if ! grep -qF '9.9.9-alpha' "$CLONE/package.json"; then
-  FAILURES+=("MUST_BLOCK prose-marker — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK prose-marker — mutation did NOT land — probe invalid")
 else
   set +e
   output="$(run_guard "$base" 2>&1)"
@@ -329,7 +339,7 @@ printf '\nexport { MosaicProbeWidget } from "./components/probe-widget/MosaicPro
 # --- MUST_PASS: derived registry.json change -------------------------------
 MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 if ! grep -q '"mosaic-probe-widget"' "$CLONE/registry.json" || (cd "$CLONE" && git diff --quiet -- README.md docs/components-catalog.md); then
-  FAILURES+=("MUST_PASS registry-derived — mutation did NOT land (deriver did not add mosaic-probe-widget) — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS registry-derived — mutation did NOT land (deriver did not add mosaic-probe-widget) — probe invalid")
 else
   # Only the PR's own files are committed; the tools under test stay untracked/modified.
   (cd "$CLONE" && git add -- src/components/probe-widget src/index.ts registry.json README.md docs/components-catalog.md && git commit --quiet -m "feat(probe): new component with its derived registry.json + counts")
@@ -356,7 +366,7 @@ else
     fs.writeFileSync(process.argv[1], JSON.stringify(r, null, 2) + "\n");
   ' "$CLONE/registry.json"
   if ! grep -q 'HandTyped.tsx' "$CLONE/registry.json"; then
-    FAILURES+=("MUST_BLOCK registry-hand-edit — mutation did NOT land — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK registry-hand-edit — mutation did NOT land — probe invalid")
   else
     (cd "$CLONE" && git add -- registry.json && git commit --quiet -m "probe: hand-edit registry.json")
     set +e
@@ -405,7 +415,7 @@ else
     set -e
     drift_json="$(cd "$CLONE" && node scripts/docs-counts.mjs --check --json 2>/dev/null || true)"
     if [ "$landed" != "landed" ] || ! echo "$drift_json" | grep -q "\"file\":\"[^\"]*$countfile\""; then
-      FAILURES+=("MUST_BLOCK count-off-by-one $countfile — mutation did NOT land (deriver sees no drift in it) — probe invalid: $landed")
+      SETUP_FAILURES+=("MUST_BLOCK count-off-by-one $countfile — mutation did NOT land (deriver sees no drift in it) — probe invalid: $landed")
     else
       (cd "$CLONE" && git add -- "$countfile" && git commit --quiet -m "probe: hand-type one count off by one in $countfile")
       set +e
@@ -447,12 +457,7 @@ else
   echo "unchanged (pre-existing diff, if any, preserved byte-for-byte)."
 fi
 
-if [ "${#FAILURES[@]}" -gt 0 ]; then
-  echo ""
-  echo "FAILURES (${#FAILURES[@]}):"
-  for f in "${FAILURES[@]}"; do echo "  - $f"; done
-  exit 1
-fi
+probe_finish
 
 echo ""
 echo "ALL BIPOLAR CASES PASSED — false positives: 0"

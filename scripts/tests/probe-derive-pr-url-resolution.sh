@@ -44,12 +44,14 @@
 
 set -uo pipefail
 
+# shellcheck source=scripts/tests/lib/probe-exit.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-exit.sh"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 WORKFLOW="$REPO_ROOT/.github/workflows/ci.yml"
 STEP_NAME="Open a PR with the derived artifacts (main is protected)"
 
-FAILURES=()
 PASSES=0
 
 fail() { # $1 label $2 reason
@@ -63,11 +65,15 @@ pass() { # $1 label
 }
 
 # ── extract the step's run script from the PARSED yaml ─────────────────────
+# Setup stops at the first failing command; the cases below read exit codes themselves.
+set -e
+probe_step "scratch directory"
 EXTRACT_DIR="$(mktemp -d)"
-trap 'rm -rf "${EXTRACT_DIR}"' EXIT
+probe_cleanup() { rm -rf "${EXTRACT_DIR}"; }
 
 RAW_SCRIPT="${EXTRACT_DIR}/step-raw.sh"
 
+probe_step "extraction of the workflow step"
 python3 - "$WORKFLOW" "$STEP_NAME" "$RAW_SCRIPT" <<'PYEOF'
 import sys
 import yaml
@@ -99,9 +105,9 @@ with open(out_path, "w", encoding="utf-8") as fh:
     fh.write(run)
 PYEOF
 
-if [ $? -ne 0 ] || [ ! -s "${RAW_SCRIPT}" ]; then
+if [ ! -s "${RAW_SCRIPT}" ]; then
   echo "::error::could not extract the step's run script from the parsed YAML — refusing to fabricate a fixture."
-  exit 1
+  exit 2
 fi
 pass "extracted step '${STEP_NAME}' run script from parsed YAML (${RAW_SCRIPT})"
 
@@ -123,7 +129,7 @@ sed 's/\${{ *steps\.derive-version\.outputs\.next_version *}}/9.9.9/' "${RAW_SCR
 if grep -qF '${{' "${STEP_SCRIPT}"; then
   echo "::error::unrecognized \${{ }} expression left in the extracted step after substitution — the probe's model of this step is stale:"
   grep -nF '${{' "${STEP_SCRIPT}"
-  exit 1
+  exit 2
 fi
 pass "GH Actions expression substitution landed (no \${{ }} left)"
 
@@ -205,7 +211,7 @@ STEP_OUTPUT_LOG="${EXTRACT_DIR}/step-output.log"
 run_scenario() { # $1 label, $2 create_mode, $3 view_url
   local label="$1" create_mode="$2" view_url="$3"
   local sandbox
-  sandbox="$(mktemp -d)"
+  sandbox="$(mktemp -d)" || could_not_judge "no scratch directory for the scenario"
   : > "${CALL_LOG}"
 
   (
@@ -222,6 +228,9 @@ run_scenario() { # $1 label, $2 create_mode, $3 view_url
   rm -rf "${sandbox}"
   return "${rc}"
 }
+
+probe_step "cases"
+set +e
 
 # ── scenario 1 (MUST_PASS): new PR, noisy stderr — THE POLE THAT CLOSES THE
 # NAMED FEAR. Must fail against the old scrape-CREATE_OUTPUT code and pass
@@ -284,10 +293,4 @@ fi
 
 echo
 echo "=== probe-derive-pr-url-resolution: ${PASSES} pass(es), ${#FAILURES[@]} failure(s) ==="
-if [ "${#FAILURES[@]}" -gt 0 ]; then
-  for f in "${FAILURES[@]}"; do
-    echo "  - ${f}"
-  done
-  exit 1
-fi
-exit 0
+probe_finish

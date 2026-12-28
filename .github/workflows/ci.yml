@@ -108,6 +108,9 @@ jobs:
       #    LANDED before reading any verdict; both prove the refusal branches,
       #    not just the happy path. They run on every CI pass so a future edit
       #    that blinds a guard turns the build red instead of passing quietly.
+      - name: Probe — the probes' own exit states (1 = a verdict, 2 = could not judge)
+        run: bash scripts/tests/probe-exit-states.sh
+
       - name: Probe — release artifacts guard bites
         run: bash scripts/tests/probe-release-artifacts-guard.sh
 

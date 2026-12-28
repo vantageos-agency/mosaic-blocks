@@ -45,24 +45,28 @@
 # Usage: bash scripts/tests/probe-theme-tokens-declared-guard.sh
 set -euo pipefail
 
+# shellcheck source=scripts/tests/lib/probe-exit.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-exit.sh"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GUARD="$REPO_ROOT/scripts/theme-tokens-declared-guard.mjs"
 
+probe_step "scratch directory"
 SCRATCH="$(mktemp -d)"
-trap 'rm -rf "$SCRATCH"' EXIT
+probe_cleanup() { rm -rf "$SCRATCH"; }
 
 # Snapshot the INVOKING worktree's own diff BEFORE this probe touches
 # anything — it may legitimately carry in-progress, not-yet-committed edits
 # (e.g. this exact PR's own styles.css fix). This probe's business is only
 # its OWN scratch dir; restoration is proven by the diff being UNCHANGED
 # across the run, not by it being empty.
+probe_step "fixtures"
 PRE_PROBE_DIFF="$(cd "$REPO_ROOT" && git diff --stat)"
 
 MUST_BLOCK_PASS=0
 MUST_BLOCK_TOTAL=0
 MUST_PASS_PASS=0
 MUST_PASS_TOTAL=0
-FAILURES=()
 
 log() { echo "[$1] $2"; }
 
@@ -102,7 +106,7 @@ assert_landed() {
   local file="$1" needle="$2" label="$3"
   if ! grep -qF -- "$needle" "$file"; then
     echo "probe: fixture write for '$label' did not land (needle '$needle' absent from $file) — probe invalid." >&2
-    exit 1
+    exit 2
   fi
 }
 
@@ -559,12 +563,14 @@ expect MUST_BLOCK "near-miss — run-time-built var(--color-probe-dyn-\${i}) doe
 REAL_SRC_REL="src"
 make_real_copy() { # $1 dest
   mkdir -p "$1"
+  probe_step "copy of src/"
   cp -R "$REPO_ROOT/src" "$1/src"
+  probe_step "cases"
 }
 REAL_STYLES_DECLARES_PRIMARY="$(grep -cE '^[[:space:]]*--color-primary:' "$REPO_ROOT/src/styles.css" || true)"
 if [ "$REAL_STYLES_DECLARES_PRIMARY" -lt 1 ]; then
   echo "probe: real src/styles.css no longer declares --color-primary — the case-sensitivity pole has lost its anchor; re-pick a declared token." >&2
-  exit 1
+  exit 2
 fi
 
 # Baseline on the untouched real copy: must be clean, else the poles below
@@ -576,10 +582,10 @@ expect MUST_PASS "CASE baseline — unmutated copy of the real src/ tree is clea
 CASE_UPPER="$SCRATCH/case-upper-var"
 make_real_copy "$CASE_UPPER"
 CHART_REAL="$CASE_UPPER/src/components/artifact-chart/MosaicArtifactChart.tsx"
-grep -qF -- '"var(--color-chart-3)"' "$CHART_REAL" || { echo "probe: real MosaicArtifactChart.tsx no longer has the anchor \"var(--color-chart-3)\" — re-pick a real consumer." >&2; exit 1; }
+grep -qF -- '"var(--color-chart-3)"' "$CHART_REAL" || { echo "probe: real MosaicArtifactChart.tsx no longer has the anchor \"var(--color-chart-3)\" — re-pick a real consumer." >&2; exit 2; }
 sed -i 's/"var(--color-chart-3)"/"VAR(--color-chart-3)"/' "$CHART_REAL"
 assert_landed "$CHART_REAL" 'VAR(--color-chart-3)' "CASE upper-VAR injection (MosaicArtifactChart.tsx)"
-if grep -qF -- '"var(--color-chart-3)"' "$CHART_REAL"; then echo "probe: lowercase original survived the rewrite — another consumer exists, pole invalid." >&2; exit 1; fi
+if grep -qF -- '"var(--color-chart-3)"' "$CHART_REAL"; then echo "probe: lowercase original survived the rewrite — another consumer exists, pole invalid." >&2; exit 2; fi
 expect MUST_PASS "CASE — uppercase VAR(--color-chart-3) (real MosaicArtifactChart.tsx) still counts as consumption, NOT reported STALE" "$CASE_UPPER" ""
 
 CASE_MIXED="$SCRATCH/case-mixed-token"
@@ -600,7 +606,7 @@ expect MUST_BLOCK "CASE — var(--color-Primary) (real MosaicToast.tsx) is a DIF
 # ---------------------------------------------------------------------------
 if grep -qF -- '--COLOR-' "$REPO_ROOT/src/styles.css"; then
   echo "probe: real src/styles.css now declares an uppercase --COLOR- property — F6/F7 premise lost." >&2
-  exit 1
+  exit 2
 fi
 
 # F6 MUST_BLOCK — origin file: src/components/toast/MosaicToast.tsx
@@ -616,10 +622,10 @@ expect MUST_BLOCK "F6 — var(--COLOR-chart-1) (real MosaicToast.tsx) is NOT the
 CASE_F7="$SCRATCH/case-f7-upper-prefix-stale"
 make_real_copy "$CASE_F7"
 F7_FILE="$CASE_F7/src/components/artifact-chart/MosaicArtifactChart.tsx"
-grep -qF -- '"var(--color-chart-3)"' "$F7_FILE" || { echo "probe: real MosaicArtifactChart.tsx no longer has the anchor \"var(--color-chart-3)\" — re-pick a real consumer." >&2; exit 1; }
+grep -qF -- '"var(--color-chart-3)"' "$F7_FILE" || { echo "probe: real MosaicArtifactChart.tsx no longer has the anchor \"var(--color-chart-3)\" — re-pick a real consumer." >&2; exit 2; }
 sed -i 's/"var(--color-chart-3)"/"var(--COLOR-chart-3)"/' "$F7_FILE"
 assert_landed "$F7_FILE" 'var(--COLOR-chart-3)' "F7 upper-prefix injection (MosaicArtifactChart.tsx)"
-if grep -qF -- '"var(--color-chart-3)"' "$F7_FILE"; then echo "probe: lowercase original survived the rewrite — another consumer exists, F7 invalid." >&2; exit 1; fi
+if grep -qF -- '"var(--color-chart-3)"' "$F7_FILE"; then echo "probe: lowercase original survived the rewrite — another consumer exists, F7 invalid." >&2; exit 2; fi
 expect MUST_BLOCK "F7 — --color-chart-3 consumed ONLY as var(--COLOR-chart-3) (real MosaicArtifactChart.tsx) is reported STALE" "$CASE_F7" "--color-chart-3 "
 
 # ---------------------------------------------------------------------------
@@ -751,13 +757,13 @@ expect MUST_BLOCK "DECL — literal-value stale row in a copy of the REAL src/st
 # ---------------------------------------------------------------------------
 if grep -rqF -- 'zqd1' "$REPO_ROOT/src"; then
   echo "probe: 'zqd1' already occurs in the real src/ — the D1 nonce is not unique, premise lost." >&2
-  exit 1
+  exit 2
 fi
 mapfile -t D1_ELIGIBLE < <(cd "$REPO_ROOT" && find src/components -name '*.tsx' ! -name '*.test.tsx' ! -name '*.stories.tsx' | LC_ALL=C sort)
 D1_N="${#D1_ELIGIBLE[@]}"
 if [ "$D1_N" -lt 6 ]; then
   echo "probe: only $D1_N eligible component files — the D1 site rule has nothing to pick from." >&2
-  exit 1
+  exit 2
 fi
 D1_SITES=()
 for num in 1 3 5; do
@@ -846,18 +852,11 @@ if [ "$POST_PROBE_DIFF" != "$PRE_PROBE_DIFF" ]; then
 fi
 echo "Restoration (git diff --stat unchanged across run): '${POST_PROBE_DIFF:-<empty>}'"
 
-if [ ${#FAILURES[@]} -gt 0 ]; then
-  echo
-  echo "FAILURES:"
-  for f in "${FAILURES[@]}"; do
-    echo -e "  - $f"
-  done
-  exit 1
-fi
+probe_finish
 
 if [ "$MUST_BLOCK_PASS" -ne "$MUST_BLOCK_TOTAL" ] || [ "$MUST_PASS_PASS" -ne "$MUST_PASS_TOTAL" ]; then
-  echo "probe: counts do not add up to full pass — treating as failure." >&2
-  exit 1
+  PROBE_CONCLUDED=""
+  could_not_judge "the counts do not add up to a full pass and no case says why"
 fi
 
 echo "probe-theme-tokens-declared-guard: ALL GREEN (MUST_BLOCK $MUST_BLOCK_PASS/$MUST_BLOCK_TOTAL, MUST_PASS $MUST_PASS_PASS/$MUST_PASS_TOTAL, 0 false positives, restoration clean)."

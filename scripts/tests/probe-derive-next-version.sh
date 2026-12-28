@@ -20,14 +20,31 @@
 
 set -uo pipefail
 
+# shellcheck source=scripts/tests/lib/probe-exit.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-exit.sh"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DERIVE="$REPO_ROOT/scripts/derive-next-version.mjs"
 
 cd "$REPO_ROOT"
 
-FAILURES=()
 PRE_DIFF="$(git diff -- package.json src/version.ts)"
+
+# The MUST_PASS case reads the live registry. A registry that does not answer says
+# nothing about the resolver, so it is asked first, at the address the resolver uses.
+probe_step "npm registry"
+REGISTRY="${MOSAIC_REGISTRY_BASE:-https://registry.npmjs.org}"
+if ! node -e '
+  const { name } = require("./package.json");
+  fetch(`${process.argv[1]}/${encodeURIComponent(name)}`).then(
+    (res) => process.exit(res.ok ? 0 : 1),
+    () => process.exit(1),
+  );
+' "$REGISTRY"; then
+  could_not_judge "$REGISTRY does not answer for this package"
+fi
+probe_step "cases"
 
 expect_exit() { # $1 label, $2 expected_code, $3 expected_substring, rest: command
   local label="$1" expected="$2" needle="$3"; shift 3
@@ -70,9 +87,5 @@ else
 fi
 
 echo ""
-if [ "${#FAILURES[@]}" -gt 0 ]; then
-  echo "FAILURES (${#FAILURES[@]}):"
-  for f in "${FAILURES[@]}"; do echo "  - $f"; done
-  exit 1
-fi
+probe_finish
 echo "ALL CASES PASSED — refusal branches proven, not assumed."

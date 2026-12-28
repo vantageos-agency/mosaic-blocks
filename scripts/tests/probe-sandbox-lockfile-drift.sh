@@ -35,8 +35,12 @@
 # Usage: bash scripts/tests/probe-sandbox-lockfile-drift.sh
 set -euo pipefail
 
+# shellcheck source=scripts/tests/lib/probe-exit.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-exit.sh"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHECK="$REPO_ROOT/scripts/check-sandbox-lockfile.mjs"
+probe_step "scratch directory"
 SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/probe-sandbox-lock.XXXXXX")"
 echo "[probe] scratch: $SCRATCH"
 
@@ -44,11 +48,11 @@ echo "[probe] scratch: $SCRATCH"
 repo_digest() {
   (cd "$REPO_ROOT" && find package.json sandbox -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
 }
+probe_step "fixtures"
 PRE_DIGEST="$(repo_digest)"
 
 PASSED=0
 TOTAL=0
-FAILURES=()
 
 fresh_fixture() {
   local dir="$SCRATCH/$1"
@@ -159,8 +163,5 @@ if [ "$PRE_DIGEST" != "$POST_DIGEST" ]; then
 fi
 
 echo "[probe] $PASSED/$TOTAL verdicts as expected"
-if [ "${#FAILURES[@]}" -gt 0 ]; then
-  printf '[probe] FAILED: %s\n' "${FAILURES[@]}"
-  exit 1
-fi
+probe_finish
 echo "[probe] checkout inputs unchanged (digest equal before and after)"

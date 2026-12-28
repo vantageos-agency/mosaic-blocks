@@ -15,6 +15,9 @@
 
 set -euo pipefail
 
+# shellcheck source=scripts/tests/lib/probe-exit.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-exit.sh"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
@@ -22,16 +25,16 @@ MUST_BLOCK_PASS=0
 MUST_BLOCK_TOTAL=0
 MUST_PASS_PASS=0
 MUST_PASS_TOTAL=0
-FAILURES=()
 
 log() { echo "[$1] $2"; }
 
+probe_step "registry.json snapshot"
 PRE_PROBE_DIFF="$(git diff --stat -- registry.json)"
 
 restore_registry() {
   git checkout -- registry.json src/index.ts
 }
-trap restore_registry EXIT
+probe_cleanup() { restore_registry; }
 
 # ---------------------------------------------------------------------------
 # MUST_BLOCK 1 — registry-json-derive.mjs --check must go RED, naming the
@@ -39,6 +42,7 @@ trap restore_registry EXIT
 # from registry.json. MosaicChatSidebar is REAL merged production code (not
 # a probe fixture) — see src/components/chat-sidebar/MosaicChatSidebar.tsx.
 # ---------------------------------------------------------------------------
+probe_step "cases"
 MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
 node -e '
 const fs = require("fs");
@@ -51,7 +55,7 @@ fs.writeFileSync("registry.json", JSON.stringify(r, null, 2) + "\n");
 # Assert the mutation LANDED before reading any verdict.
 if grep -q '"mosaic-chat-sidebar"' registry.json; then
   log FAIL "MUST_BLOCK 1: mutation did not land — mosaic-chat-sidebar still present"
-  FAILURES+=("MUST_BLOCK 1 setup: mutation did not land")
+  SETUP_FAILURES+=("MUST_BLOCK 1 setup: mutation did not land")
 else
   set +e
   OUT="$(node scripts/registry-json-derive.mjs --check 2>&1)"
@@ -87,7 +91,7 @@ probe_deps_drift() {
     process.exit((process.env.FORM === "missing" ? !has : has) ? 0 : 1);
   '; then
     log FAIL "MUST_BLOCK 1-DEPS $form: mutation did not land on $slug"
-    FAILURES+=("MUST_BLOCK 1-DEPS $form setup: mutation did not land")
+    SETUP_FAILURES+=("MUST_BLOCK 1-DEPS $form setup: mutation did not land")
   else
     set +e
     OUT="$(node scripts/registry-json-derive.mjs --check 2>&1)"
@@ -127,6 +131,7 @@ fs.writeFileSync("registry.json", JSON.stringify(r, null, 2) + "\n");
 # shape a component-PR author's commit would produce.
 # ---------------------------------------------------------------------------
 MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
+probe_step "hand-edit worktree"
 BASE_SHA="$(git rev-parse HEAD)"
 PROBE_BRANCH="probe-registry-guard-$$"
 git branch -f "$PROBE_BRANCH" HEAD >/dev/null
@@ -145,6 +150,7 @@ PROBE_WT="/tmp/probe-registry-guard-$$"
   git add registry.json
   git -c user.name=probe -c user.email=probe@example.com commit -q -m "test: simulate a component PR hand-editing registry.json"
 )
+probe_step "cases"
 set +e
 GUARD_OUT="$(cd "$PROBE_WT" && RELEASE_ARTIFACTS_BASE_REF="$BASE_SHA" node scripts/release-artifacts-guard.mjs 2>&1)"
 GUARD_CODE=$?
@@ -238,7 +244,7 @@ for entry in "${FORMS[@]}"; do
   printf '\n%s\n' "$FORM_LINE" >> src/index.ts
   if [ "$(grep -cF -- "$FORM_LINE" src/index.ts)" -ne 1 ]; then
     log FAIL "MUST_BLOCK form [$FORM_LINE]: mutation did not land"
-    FAILURES+=("MUST_BLOCK form setup: [$FORM_LINE] did not land")
+    SETUP_FAILURES+=("MUST_BLOCK form setup: [$FORM_LINE] did not land")
   else
     set +e
     OUT="$(node scripts/registry-json-derive.mjs --check 2>&1)"
@@ -263,10 +269,6 @@ echo "---"
 echo "MUST_BLOCK: ${MUST_BLOCK_PASS}/${MUST_BLOCK_TOTAL}"
 echo "MUST_PASS:  ${MUST_PASS_PASS}/${MUST_PASS_TOTAL}"
 
-if [ "${#FAILURES[@]}" -gt 0 ]; then
-  echo "probe-registry-json-derive: FAILED"
-  for f in "${FAILURES[@]}"; do echo "  - $f"; done
-  exit 1
-fi
+probe_finish
 
 echo "probe-registry-json-derive: all probes passed."

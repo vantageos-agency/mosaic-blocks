@@ -51,21 +51,26 @@
 # Usage: bash scripts/tests/probe-no-hardcoded-words-guard.sh
 set -euo pipefail
 
+# shellcheck source=scripts/tests/lib/probe-exit.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/probe-exit.sh"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # Resolved via git itself — never a hand-typed absolute path (see
 # probe-release-artifacts-guard.sh's own header note on exactly this defect).
+probe_step "source repository"
 SOURCE_REPO="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)"
 if [ ! -d "$SOURCE_REPO" ]; then
   echo "probe: cannot resolve a clonable git repository from $REPO_ROOT (got '$SOURCE_REPO')." >&2
   echo "probe: refusing to run — a probe that cannot clone its own material proves NOTHING," >&2
   echo "probe: and a setup failure must never be read as a pass." >&2
-  exit 1
+  exit 2
 fi
 
+probe_step "scratch directory"
 SCRATCH="$(mktemp -d)"
 CLONE="$SCRATCH/clone"
-trap 'rm -rf "$SCRATCH"' EXIT
+probe_cleanup() { rm -rf "$SCRATCH"; }
 
 # ---------------------------------------------------------------------------
 # Toolchain: this probe borrows NOTHING from its environment. The package
@@ -74,16 +79,18 @@ trap 'rm -rf "$SCRATCH"' EXIT
 # version via npx, so a machine with no pnpm, or another pnpm, gives the same
 # answer. Every missing prerequisite refuses loudly, naming the step.
 # ---------------------------------------------------------------------------
+probe_step "prerequisites"
 for tool in git node npx python3; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "probe: STEP prerequisites — \`$tool\` is not on PATH; refusing to run (a setup failure is never a pass)." >&2
-    exit 1
+    exit 2
   }
 done
+probe_step "pnpm version"
 PNPM_PIN="$(node -e 'const m=/^pnpm@(\d+\.\d+\.\d+)$/.exec(require(process.argv[1]).packageManager||"");process.stdout.write(m?m[1]:"")' "$REPO_ROOT/package.json")"
 if [ -z "$PNPM_PIN" ]; then
   echo "probe: STEP pin-pnpm — package.json has no \`packageManager: pnpm@x.y.z\`; refusing to guess a package manager." >&2
-  exit 1
+  exit 2
 fi
 mkdir -p "$SCRATCH/bin"
 cat > "$SCRATCH/bin/pnpm" <<SHIM
@@ -96,7 +103,7 @@ PNPM_GOT="$(pnpm --version 2>"$SCRATCH/pnpm-version.err" || true)"
 if [ "$PNPM_GOT" != "$PNPM_PIN" ]; then
   echo "probe: STEP pin-pnpm — \`npx pnpm@$PNPM_PIN --version\` answered '$PNPM_GOT' (expected $PNPM_PIN). stderr:" >&2
   cat "$SCRATCH/pnpm-version.err" >&2
-  exit 1
+  exit 2
 fi
 BUILD_LOG="$SCRATCH/build.log"
 
@@ -106,7 +113,6 @@ MUST_PASS_PASS=0
 MUST_PASS_TOTAL=0
 MUST_REFUSE_PASS=0
 MUST_REFUSE_TOTAL=0
-FAILURES=()
 
 log() { echo "[$1] $2"; }
 
@@ -117,11 +123,13 @@ log() { echo "[$1] $2"; }
 # ---------------------------------------------------------------------------
 PRE_PROBE_DIFF="$(cd "$REPO_ROOT" && git diff --stat)"
 
+probe_step "clone"
 git clone --quiet "$SOURCE_REPO" "$CLONE"
 # --update-head-ok: the clone has the source's checked-out branch checked out
 # too, and without it git refuses the WHOLE fetch ("refusing to fetch into
 # branch ... checked out"), origin/main included. Never silenced: a fetch that
 # fails leaves the probe unable to judge, which is exit 2, never 1 and never 0.
+probe_step "fetch"
 if ! git -C "$CLONE" fetch --quiet --update-head-ok "$SOURCE_REPO" '+refs/heads/*:refs/heads/*' '+refs/remotes/origin/*:refs/remotes/origin/*'; then
   echo "probe: cannot fetch the refs of $SOURCE_REPO into the clone (git's error above) — could not judge, exit 2." >&2
   exit 2
@@ -131,6 +139,7 @@ git -C "$CLONE" config user.email "probe@vantageos.invalid"
 
 # RESOLVED base commit — never assumed `main` (a CI runner checking out a
 # pull_request has no local `main`, only `origin/main` / a detached HEAD).
+probe_step "base commit"
 BASE=""
 for candidate in main origin/main HEAD; do
   if git -C "$CLONE" rev-parse --verify --quiet "$candidate" >/dev/null; then
@@ -149,15 +158,17 @@ fi
 # source. Install deps once (mutations never touch package.json) — reused
 # by every build below.
 git -C "$CLONE" checkout --quiet -b probe-base "$BASE"
+probe_step "guard copy"
 cp "$REPO_ROOT/scripts/no-hardcoded-words-guard.mjs" "$CLONE/scripts/no-hardcoded-words-guard.mjs"
 # The guard imports the shared token reader: it is part of OUR tool, installed with it.
 cp "$REPO_ROOT/scripts/source-tokens-shared.mjs" "$CLONE/scripts/source-tokens-shared.mjs"
 # ...and the shared component-entry list (NON_COMPONENT_ENTRIES) it reads to list the bundles.
 cp "$REPO_ROOT/scripts/docs-counts-shared.mjs" "$CLONE/scripts/docs-counts-shared.mjs"
+probe_step "install"
 (cd "$CLONE" && pnpm install --frozen-lockfile >"$SCRATCH/install.log" 2>&1) || {
   echo "probe: STEP pnpm-install — \`pnpm@$PNPM_PIN install --frozen-lockfile\` failed in the scratch clone — cannot build anything, refusing to report a pass. Log tail:" >&2
   tail -30 "$SCRATCH/install.log" >&2
-  exit 1
+  exit 2
 }
 
 run_guard() {
@@ -184,9 +195,9 @@ build_clone() {
 # for MUST_PASS #6. Derived from the actual clean tree, never hardcoded.
 # ---------------------------------------------------------------------------
 log INFO "building clean baseline (this takes ~15-25s)..."
+probe_step "baseline build"
 if ! build_clone; then
-  FAILURES+=("baseline build — pnpm build failed on clean $BASE, cannot establish a reference count")
-  BASELINE_COUNT=""
+  could_not_judge "pnpm build failed on clean $BASE: no reference count, no bundle to read"
 else
   set +e
   baseline_output="$(run_guard 2>&1)"
@@ -196,6 +207,7 @@ else
   # Kept for subject_sites below: later sections rebuild dist/ on mutated trees.
   cp "$CLONE/dist/index.cjs" "$SCRATCH/baseline-index.cjs"
 fi
+probe_step "cases"
 
 # ---------------------------------------------------------------------------
 # subject_sites MODE WORD — the ONE predicate deciding whether an injected
@@ -344,7 +356,7 @@ LANDING_OK=true
 for file in "${!LAND_CHECKS[@]}"; do
   anchor="${LAND_CHECKS[$file]}"
   if ! grep -qF -- "$anchor" "$file"; then
-    FAILURES+=("MUST_BLOCK injection did NOT land in $file (anchor \"$anchor\" absent) — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK injection did NOT land in $file (anchor \"$anchor\" absent) — probe invalid")
     LANDING_OK=false
   fi
 done
@@ -353,7 +365,7 @@ if [ "$LANDING_OK" = true ]; then
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: inject one hardcoded-word form per real component (children/aria-label/placeholder/concatenation)")
   log INFO "building form-injection tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_BLOCK forms build — pnpm build failed on the mutated tree")
+    SETUP_FAILURES+=("MUST_BLOCK forms build — pnpm build failed on the mutated tree")
   else
     set +e
     output="$(run_guard 2>&1)"
@@ -421,7 +433,7 @@ BASELINEQ
         set -e
         if [ "$membership" -eq 2 ]; then
           echo "probe: BASELINE membership query REFUSED for \"$snippet_pattern\" — refusing to guess the expected offender delta." >&2
-          exit 1
+          exit 2
         elif [ "$membership" -eq 1 ]; then
           new_forms=$((new_forms + 1))
         fi
@@ -473,10 +485,10 @@ for case_desc in "${PASS_C_FORMS[@]}"; do
   rc=0
   sites="$(subject_sites substring "$word")" || rc=$?
   if [ "$rc" -eq 1 ]; then
-    FAILURES+=("MUST_BLOCK PASS C — nonce \"$word\" ALREADY exists in the material ($(echo "$sites" | paste -sd ';' -)) — not a subject this probe controls — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK PASS C — nonce \"$word\" ALREADY exists in the material ($(echo "$sites" | paste -sd ';' -)) — not a subject this probe controls — probe invalid")
     PASS_C_SUBJECTS_OK=false
   elif [ "$rc" -ne 0 ]; then
-    FAILURES+=("MUST_BLOCK PASS C — could not prove nonce \"$word\" absent (subject_sites exit $rc) — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK PASS C — could not prove nonce \"$word\" absent (subject_sites exit $rc) — probe invalid")
     PASS_C_SUBJECTS_OK=false
   fi
 done
@@ -511,7 +523,7 @@ PASS_C_LANDED=true
 for case_desc in "${PASS_C_FORMS[@]}"; do
   IFS='|' read -r _label word rel <<< "$case_desc"
   if ! grep -qF -- "$word" "$CLONE/$rel"; then
-    FAILURES+=("MUST_BLOCK PASS C injection \"$word\" did NOT land in $rel — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK PASS C injection \"$word\" did NOT land in $rel — probe invalid")
     PASS_C_LANDED=false
   fi
 done
@@ -519,13 +531,13 @@ if [ "$PASS_C_LANDED" = true ] && [ "$PASS_C_SUBJECTS_OK" = true ] && [ -n "$BAS
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: one lowercase rendered-child form per foreign component (PASS C)")
   log INFO "building PASS C block tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_BLOCK PASS C build — pnpm build failed on the mutated tree")
+    SETUP_FAILURES+=("MUST_BLOCK PASS C build — pnpm build failed on the mutated tree")
     MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + ${#PASS_C_FORMS[@]}))
   else
     for case_desc in "${PASS_C_FORMS[@]}"; do
       IFS='|' read -r _label word _rel <<< "$case_desc"
       if ! grep -qF -- "$word" "$CLONE/dist/index.cjs"; then
-        FAILURES+=("MUST_BLOCK PASS C \"$word\" never reached dist/index.cjs — probe invalid")
+        SETUP_FAILURES+=("MUST_BLOCK PASS C \"$word\" never reached dist/index.cjs — probe invalid")
       fi
     done
     set +e
@@ -581,19 +593,19 @@ with open(path, "w") as f:
 PASSCEOF
 MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 if ! grep -qF 'zqidx' "$CLONE/src/components/card/MosaicCard.tsx"; then
-  FAILURES+=("MUST_PASS PASS C near-miss injection did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS PASS C near-miss injection did NOT land — probe invalid")
 elif [ -z "$BASELINE_COUNT" ]; then
-  FAILURES+=("MUST_PASS PASS C near-miss — no baseline count to compare against")
+  SETUP_FAILURES+=("MUST_PASS PASS C near-miss — no baseline count to compare against")
 else
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: rendered-child near-misses (array operand, equality operand, index access)")
   log INFO "building PASS C near-miss tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_PASS PASS C near-miss build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_PASS PASS C near-miss build — pnpm build failed")
   else
     NEAR_MISS_LANDED=true
     for word in zqkey zqeq zqidx zqre; do
       if ! grep -qF -- "\"$word\"" "$CLONE/dist/index.cjs"; then
-        FAILURES+=("MUST_PASS PASS C near-miss \"$word\" never reached the bundle — probe invalid")
+        SETUP_FAILURES+=("MUST_PASS PASS C near-miss \"$word\" never reached the bundle — probe invalid")
         NEAR_MISS_LANDED=false
       fi
     done
@@ -669,7 +681,7 @@ KEYSET_LANDED=true
 for case_desc in "${KEYSET_FORMS[@]}"; do
   IFS='|' read -r _label _word rel anchor _token <<< "$case_desc"
   if ! grep -qF -- "$anchor" "$CLONE/$rel"; then
-    FAILURES+=("MUST_BLOCK key-set injection \"$anchor\" did NOT land in $rel — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK key-set injection \"$anchor\" did NOT land in $rel — probe invalid")
     KEYSET_LANDED=false
   fi
 done
@@ -677,7 +689,7 @@ if [ "$KEYSET_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: key-set words rendered as JSX children (foreign components)")
   log INFO "building key-set block tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_BLOCK key-set build — pnpm build failed on the mutated tree")
+    SETUP_FAILURES+=("MUST_BLOCK key-set build — pnpm build failed on the mutated tree")
     MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + ${#KEYSET_FORMS[@]}))
   else
     set +e
@@ -690,7 +702,7 @@ if [ "$KEYSET_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
       # esbuild prints the array across lines; landing is asserted on the
       # whitespace-stripped bundle: `<expr>,"<word>"]`.
       if ! tr -d ' \n' < "$CLONE/dist/index.cjs" | grep -qF -- "$token"; then
-        FAILURES+=("MUST_BLOCK key-set \"$word\" never reached dist/index.cjs as an array child — probe invalid")
+        SETUP_FAILURES+=("MUST_BLOCK key-set \"$word\" never reached dist/index.cjs as an array child — probe invalid")
       elif [ "$status" -eq 1 ] && echo "$output" | grep -A1 -E -- "^  - .*\"$word\"" | grep -qF "rendered JSX child"; then
         MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
         log MUST_BLOCK "PASS — key-set $label — guard named \"$word\" as a rendered JSX child"
@@ -734,18 +746,18 @@ SEEDEOF
 printf '\nexport { MosaicProbeKeysetSeed } from "./components/probe-keyset-seed/MosaicProbeKeysetSeed";\n' >> "$CLONE/src/index.ts"
 MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 if ! grep -qF 'new Set(["ArrowUp", "Home", "End"])' "$CLONE/src/components/probe-keyset-seed/MosaicProbeKeysetSeed.tsx"; then
-  FAILURES+=("MUST_PASS key-set non-rendered — seeded fixture did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS key-set non-rendered — seeded fixture did NOT land — probe invalid")
 elif [ -z "$BASELINE_COUNT" ]; then
-  FAILURES+=("MUST_PASS key-set non-rendered — no baseline count to compare against")
+  SETUP_FAILURES+=("MUST_PASS key-set non-rendered — no baseline count to compare against")
 else
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: key-set words in membership / comparison / switch-case positions")
   log INFO "building key-set non-rendered tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_PASS key-set non-rendered build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_PASS key-set non-rendered build — pnpm build failed")
   elif ! grep -F 'probeKeysetMembership = ' "$CLONE/dist/index.cjs" | grep -qF '["ArrowUp", "Home", "End"]' \
     || ! grep -A8 -F 'function probeKeysetHandler' "$CLONE/dist/index.cjs" | grep -qF 'event.key === "Enter"' \
     || ! grep -A8 -F 'function probeKeysetHandler' "$CLONE/dist/index.cjs" | grep -qF 'case "Tab":'; then
-    FAILURES+=("MUST_PASS key-set non-rendered — membership / comparison / switch-case never reached the bundle in those forms — probe invalid")
+    SETUP_FAILURES+=("MUST_PASS key-set non-rendered — membership / comparison / switch-case never reached the bundle in those forms — probe invalid")
   else
     set +e
     output="$(run_guard 2>&1)"
@@ -836,7 +848,7 @@ for case_desc in "${MEMBER_FORMS[@]}"; do
         tried+=("$cand ($(echo "$sites" | paste -sd ';' -))")
       else
         echo "probe: STEP member-word derivation — could not read the material for \"$cand\" (subject_sites exit $rc); refusing to run." >&2
-        exit 1
+        exit 2
       fi
     done
     if [ -z "$chosen" ]; then
@@ -857,7 +869,7 @@ if [ "${#MEMBER_DERIVATION_FAILED[@]}" -gt 0 ]; then
     echo "probe: STEP member-word derivation — $f" >&2
   done
   echo "probe: refusing to run — a probe whose subject it does not control proves nothing." >&2
-  exit 1
+  exit 2
 fi
 MEMBER_FORMS=("${MEMBER_DERIVED[@]}")
 MEMBER_WORDS=()
@@ -875,10 +887,10 @@ for w in "${MEMBER_WORDS[@]}"; do
   rc=0
   sites="$(subject_sites literal "$w")" || rc=$?
   if [ "$rc" -eq 1 ]; then
-    FAILURES+=("MUST_BLOCK member forms — \"$w\" ALREADY exists in the material ($(echo "$sites" | paste -sd ';' -)) — not a subject this probe controls — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK member forms — \"$w\" ALREADY exists in the material ($(echo "$sites" | paste -sd ';' -)) — not a subject this probe controls — probe invalid")
     MEMBER_SETUP_OK=false
   elif [ "$rc" -ne 0 ]; then
-    FAILURES+=("MUST_BLOCK member forms — could not prove \"$w\" absent (subject_sites exit $rc) — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK member forms — could not prove \"$w\" absent (subject_sites exit $rc) — probe invalid")
     MEMBER_SETUP_OK=false
   fi
 done
@@ -911,12 +923,12 @@ if [ "$MEMBER_SETUP_OK" = true ] && [ -n "$BASELINE_COUNT" ]; then
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: one real word per rendered Array.prototype member form (PASS C)")
   log INFO "building PASS C member-forms tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_BLOCK member forms build — pnpm build failed on the mutated tree")
+    SETUP_FAILURES+=("MUST_BLOCK member forms build — pnpm build failed on the mutated tree")
     MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + ${#MEMBER_FORMS[@]}))
   else
     for w in "${MEMBER_WORDS[@]}"; do
       if ! grep -qF -- "\"$w\"" "$CLONE/dist/index.cjs"; then
-        FAILURES+=("MUST_BLOCK member forms \"$w\" never reached dist/index.cjs — probe invalid")
+        SETUP_FAILURES+=("MUST_BLOCK member forms \"$w\" never reached dist/index.cjs — probe invalid")
       fi
     done
     set +e
@@ -976,19 +988,19 @@ with open(path, "w") as f:
 MEMBERPASSEOF
 MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 if ! grep -qF 'zqmapk' "$CLONE/src/components/callout/MosaicCallout.tsx"; then
-  FAILURES+=("MUST_PASS PASS C member near-miss injection did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS PASS C member near-miss injection did NOT land — probe invalid")
 elif [ -z "$BASELINE_COUNT" ]; then
-  FAILURES+=("MUST_PASS PASS C member near-miss — no baseline count to compare against")
+  SETUP_FAILURES+=("MUST_PASS PASS C member near-miss — no baseline count to compare against")
 else
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: non-rendering Array.prototype members (PASS C near-miss)")
   log INFO "building PASS C member near-miss tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_PASS PASS C member near-miss build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_PASS PASS C member near-miss build — pnpm build failed")
   else
     MEMBER_NEAR_LANDED=true
     for word in zqsome zqinc zqind zqlen zqmapk zqspread zqstrlen zqarrinc; do
       if ! grep -qF -- "\"$word\"" "$CLONE/dist/index.cjs"; then
-        FAILURES+=("MUST_PASS PASS C member near-miss \"$word\" never reached the bundle — probe invalid")
+        SETUP_FAILURES+=("MUST_PASS PASS C member near-miss \"$word\" never reached the bundle — probe invalid")
         MEMBER_NEAR_LANDED=false
       fi
     done
@@ -1070,7 +1082,7 @@ PYEOF
 )
 COMMENT_OK=true
 if [ "${#COMMENT_SITES[@]}" -ne "${#COMMENT_FORMS[@]}" ]; then
-  FAILURES+=("MUST_PASS comment forms — derived ${#COMMENT_SITES[@]} \`cn(\` string-argument sites in src/components (need ${#COMMENT_FORMS[@]}) — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS comment forms — derived ${#COMMENT_SITES[@]} \`cn(\` string-argument sites in src/components (need ${#COMMENT_FORMS[@]}) — probe invalid")
   COMMENT_OK=false
 fi
 # Nonces: derived absent from the material by the shared predicate.
@@ -1084,13 +1096,13 @@ for i in "${!COMMENT_FORMS[@]}"; do
     subject_sites substring "$cand" >/dev/null || rc=$?
     if [ "$rc" -eq 0 ]; then nonce="$cand"; break; fi
     if [ "$rc" -ne 1 ]; then
-      FAILURES+=("MUST_PASS comment forms — could not prove nonce \"$cand\" absent (subject_sites exit $rc) — probe invalid")
+      SETUP_FAILURES+=("MUST_PASS comment forms — could not prove nonce \"$cand\" absent (subject_sites exit $rc) — probe invalid")
       COMMENT_OK=false
       break
     fi
   done
   if [ -z "$nonce" ] && [ "$COMMENT_OK" = true ]; then
-    FAILURES+=("MUST_PASS comment forms — slot $((i + 1)): every nonce zqcmt$((i + 1))[a-h] already exists in the material — probe invalid")
+    SETUP_FAILURES+=("MUST_PASS comment forms — slot $((i + 1)): every nonce zqcmt$((i + 1))[a-h] already exists in the material — probe invalid")
     COMMENT_OK=false
   fi
   COMMENT_NONCES+=("$nonce")
@@ -1116,7 +1128,7 @@ lines[lineno - 1:lineno - 1] = [indent + comment, indent + "'[&[data-" + nonce +
 open(path, "w").write("\n".join(lines))
 PYEOF
     if ! grep -qF -- "$comment" "$CLONE/$rel" || ! grep -qF -- "'[&[data-$nonce=\\'on\\']]:opacity-50'," "$CLONE/$rel"; then
-      FAILURES+=("MUST_PASS comment form ${COMMENT_FORMS[$i]%%|*} — mutation did NOT land in $rel:$lineno — probe invalid")
+      SETUP_FAILURES+=("MUST_PASS comment form ${COMMENT_FORMS[$i]%%|*} — mutation did NOT land in $rel:$lineno — probe invalid")
       COMMENT_LANDED=false
     else
       log INFO "comment form ${COMMENT_FORMS[$i]%%|*}: injected into $rel before line $lineno (nonce $nonce)"
@@ -1126,7 +1138,7 @@ PYEOF
     (cd "$CLONE" && git add -A && git commit --quiet -m "probe: one apostrophe comment form per real component, beside a new single-quoted string")
     log INFO "building comment-forms tree (this takes ~15-25s)..."
     if ! build_clone; then
-      FAILURES+=("MUST_PASS comment forms build — pnpm build failed on the mutated tree")
+      SETUP_FAILURES+=("MUST_PASS comment forms build — pnpm build failed on the mutated tree")
     else
       # Landing IN THE BUNDLE: the comment line, immediately followed by the
       # selector string printed with its inner single quotes.
@@ -1142,7 +1154,7 @@ hits = [i for i, l in enumerate(lines) if "(" + nonce + ")" in l and i + 1 < len
 sys.exit(0 if len(hits) == 1 else 1)
 PYEOF
         then
-          FAILURES+=("MUST_PASS comment form ${COMMENT_FORMS[$i]%%|*} — the comment and the selector string did not reach dist/index.cjs adjacent (nonce $nonce) — probe invalid")
+          SETUP_FAILURES+=("MUST_PASS comment form ${COMMENT_FORMS[$i]%%|*} — the comment and the selector string did not reach dist/index.cjs adjacent (nonce $nonce) — probe invalid")
           BUNDLE_LANDED=false
         fi
       done
@@ -1200,7 +1212,7 @@ MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
 PROSE_MARKER_VALUE="Probeshortlabel"
 if grep -rqF "$PROSE_MARKER_VALUE" "$CLONE/src" 2>/dev/null; then
   echo "probe: seeded value \"$PROSE_MARKER_VALUE\" ALREADY exists in the clone's sources — it would not be a subject this probe controls. Refusing to run MUST_BLOCK #5." >&2
-  exit 1
+  exit 2
 fi
 git -C "$CLONE" checkout --quiet -b probe-block-prose "$BASE"
 mkdir -p "$CLONE/src/components/probe-prose-marker-seed"
@@ -1225,14 +1237,14 @@ MosaicProbeProseMarkerSeed.displayName = "MosaicProbeProseMarkerSeed";
 SEEDEOF
 printf '\nexport { MosaicProbeProseMarkerSeed } from "./components/probe-prose-marker-seed/MosaicProbeProseMarkerSeed";\n' >> "$CLONE/src/index.ts"
 if ! grep -qF "This mentions allow-hardcoded-word in PROSE only" "$CLONE/src/components/probe-prose-marker-seed/MosaicProbeProseMarkerSeed.tsx"; then
-  FAILURES+=("MUST_BLOCK prose-marker — seeded fixture did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK prose-marker — seeded fixture did NOT land — probe invalid")
 else
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: prose merely mentions allow-hardcoded-word, does not declare it")
   log INFO "building prose-marker tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_BLOCK prose-marker build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_BLOCK prose-marker build — pnpm build failed")
   elif ! grep -qF "$PROSE_MARKER_VALUE" "$CLONE/dist/index.cjs"; then
-    FAILURES+=("MUST_BLOCK prose-marker — seeded value never reached the bundle — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK prose-marker — seeded value never reached the bundle — probe invalid")
   else
     set +e
     output="$(run_guard 2>&1)"
@@ -1308,7 +1320,7 @@ MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
 GROWN_SEED_VALUE="Probeseededgrowthsubject"
 if grep -rqF "$GROWN_SEED_VALUE" "$CLONE/src" 2>/dev/null; then
   echo "probe: seeded value \"$GROWN_SEED_VALUE\" ALREADY exists in the clone's sources — it would not be a subject this probe controls. Refusing to run MUST_BLOCK #6." >&2
-  exit 1
+  exit 2
 fi
 git -C "$CLONE" checkout --quiet -b probe-block-grown "$BASE"
 mkdir -p "$CLONE/src/components/probe-growth-seed"
@@ -1344,7 +1356,7 @@ with open(path, "w") as f:
     f.write(text)
 PYEOF
 if ! grep -qF "title={\"$GROWN_SEED_VALUE\"}" "$CLONE/src/components/checkbox/MosaicCheckbox.tsx"; then
-  FAILURES+=("MUST_BLOCK ratchet-grown — 2nd-site mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK ratchet-grown — 2nd-site mutation did NOT land — probe invalid")
 else
   cp "$REPO_ROOT/scripts/no-hardcoded-words-guard.mjs" "$CLONE/scripts/no-hardcoded-words-guard.mjs"
   # The guard imports the shared token reader: it is part of OUR tool, installed with it.
@@ -1353,12 +1365,12 @@ else
   cp "$REPO_ROOT/scripts/docs-counts-shared.mjs" "$CLONE/scripts/docs-counts-shared.mjs"
   add_baseline_row "$CLONE/scripts/no-hardcoded-words-guard.mjs" "$GROWN_SEED_VALUE" 1
   if ! grep -qF "value: \"$GROWN_SEED_VALUE\"" "$CLONE/scripts/no-hardcoded-words-guard.mjs"; then
-    FAILURES+=("MUST_BLOCK ratchet-grown — seeded BASELINE row did NOT land — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK ratchet-grown — seeded BASELINE row did NOT land — probe invalid")
   else
     (cd "$CLONE" && git add -A && git commit --quiet -m "probe: seeded BASELINE row (maxCount=1) plus a 2nd site of the same value — must grow-block")
     log INFO "building ratchet-grown tree (this takes ~15-25s)..."
     if ! build_clone; then
-      FAILURES+=("MUST_BLOCK ratchet-grown build — pnpm build failed")
+      SETUP_FAILURES+=("MUST_BLOCK ratchet-grown build — pnpm build failed")
     else
       set +e
       output="$(cd "$CLONE" && node "$CLONE/scripts/no-hardcoded-words-guard.mjs" 2>&1)"
@@ -1417,7 +1429,7 @@ RATCHET_REINJECT_TARGET="$CLONE/src/components/checkbox/MosaicCheckbox.tsx"
 # would be a lie told by someone else's code.
 if grep -rqF "$RATCHET_VALUE" "$CLONE/src" 2>/dev/null; then
   echo "probe: seeded ratchet subject \"$RATCHET_VALUE\" ALREADY exists in the clone's sources — it would not be a subject this probe controls. Refusing to run MUST_BLOCK #7/#8." >&2
-  exit 1
+  exit 2
 fi
 
 seed_ratchet_component() {
@@ -1490,18 +1502,18 @@ add_baseline_row "$CLONE/scripts/no-hardcoded-words-guard.mjs" "$RATCHET_VALUE" 
 # The component is deliberately NOT created: the row declares a value the
 # bundle does not carry, which is precisely the "fixed but undeleted" state.
 if ! grep -qF "value: \"$RATCHET_VALUE\"" "$CLONE/scripts/no-hardcoded-words-guard.mjs"; then
-  FAILURES+=("MUST_BLOCK ratchet-stale — seeded BASELINE row did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK ratchet-stale — seeded BASELINE row did NOT land — probe invalid")
   log MUST_BLOCK "FAIL — ratchet-stale — seed did not land"
 else
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: BASELINE row for a value the bundle does not carry — must stale-block")
   log INFO "building ratchet-stale tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_BLOCK ratchet-stale build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_BLOCK ratchet-stale build — pnpm build failed")
   else
     # Assert the PREMISE on the ARTIFACT before reading any verdict: the value
     # must genuinely be absent from the built bundle.
     if grep -qF "$RATCHET_VALUE" "$CLONE/dist/index.cjs"; then
-      FAILURES+=("MUST_BLOCK ratchet-stale — seeded value IS present in the bundle; the row is not stale — probe invalid")
+      SETUP_FAILURES+=("MUST_BLOCK ratchet-stale — seeded value IS present in the bundle; the row is not stale — probe invalid")
       log MUST_BLOCK "FAIL — ratchet-stale — premise not met"
     else
       set +e
@@ -1536,21 +1548,21 @@ MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
 git -C "$CLONE" checkout --quiet -b probe-block-reviewer-reinject "$BASE"
 seed_ratchet_component "$CLONE"
 if ! grep -qF "$RATCHET_VALUE" "$RATCHET_SEED_FILE"; then
-  FAILURES+=("MUST_BLOCK reviewer-reinject — seeded component did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK reviewer-reinject — seeded component did NOT land — probe invalid")
   log MUST_BLOCK "FAIL — reviewer-reinject — seed did not land"
 else
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: reviewer's exact scenario — re-introduce '$RATCHET_VALUE' with NO baseline row")
   log INFO "building reviewer-reinject tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_BLOCK reviewer-reinject build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_BLOCK reviewer-reinject build — pnpm build failed")
   else
     # Assert the PREMISE on the ARTIFACT: the value must actually have reached
     # the bundle, and BASELINE must NOT declare it.
     if ! grep -qF "$RATCHET_VALUE" "$CLONE/dist/index.cjs"; then
-      FAILURES+=("MUST_BLOCK reviewer-reinject — re-introduced value never reached the bundle — probe invalid")
+      SETUP_FAILURES+=("MUST_BLOCK reviewer-reinject — re-introduced value never reached the bundle — probe invalid")
       log MUST_BLOCK "FAIL — reviewer-reinject — mutation did not reach the artifact"
     elif grep -qF "value: \"$RATCHET_VALUE\"" "$REPO_ROOT/scripts/no-hardcoded-words-guard.mjs"; then
-      FAILURES+=("MUST_BLOCK reviewer-reinject — BASELINE unexpectedly declares the seeded value — probe invalid")
+      SETUP_FAILURES+=("MUST_BLOCK reviewer-reinject — BASELINE unexpectedly declares the seeded value — probe invalid")
       log MUST_BLOCK "FAIL — reviewer-reinject — baseline pollution"
     else
       set +e
@@ -1594,7 +1606,7 @@ LOOSE_VALUE="Probeseededloosebudgetsubject"
 LOOSE_COUNT=2
 if grep -rqF "$LOOSE_VALUE" "$CLONE/src" 2>/dev/null; then
   echo "probe: seeded value \"$LOOSE_VALUE\" ALREADY exists in the clone's sources — it would not be a subject this probe controls. Refusing to run MUST_BLOCK #9." >&2
-  exit 1
+  exit 2
 fi
 git -C "$CLONE" checkout --quiet -b probe-block-loose "$BASE"
 mkdir -p "$CLONE/src/components/probe-loose-budget-seed"
@@ -1617,15 +1629,15 @@ cp "$REPO_ROOT/scripts/source-tokens-shared.mjs" "$CLONE/scripts/source-tokens-s
 cp "$REPO_ROOT/scripts/docs-counts-shared.mjs" "$CLONE/scripts/docs-counts-shared.mjs"
 add_baseline_row "$CLONE/scripts/no-hardcoded-words-guard.mjs" "$LOOSE_VALUE" "$LOOSE_COUNT"
 if ! grep -qF "value: \"$LOOSE_VALUE\"" "$CLONE/scripts/no-hardcoded-words-guard.mjs"; then
-  FAILURES+=("MUST_BLOCK loose-budget — seeded BASELINE row did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_BLOCK loose-budget — seeded BASELINE row did NOT land — probe invalid")
   log MUST_BLOCK "FAIL — loose-budget — seed did not land"
 else
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: seeded component with 2 occurrences + accurate BASELINE row (maxCount=2)")
   log INFO "building loose-budget tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_BLOCK loose-budget build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_BLOCK loose-budget build — pnpm build failed")
   elif [ "$(grep -oF "$LOOSE_VALUE" "$CLONE/dist/index.cjs" | wc -l)" -lt 2 ]; then
-    FAILURES+=("MUST_BLOCK loose-budget — seeded value did not reach the bundle at least twice — premise not met, probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK loose-budget — seeded value did not reach the bundle at least twice — premise not met, probe invalid")
   else
     # Inside the clone (not $SCRATCH): the guard resolves its `typescript` parser
     # from the node_modules next to it, so a copy elsewhere would refuse to run.
@@ -1647,7 +1659,7 @@ with open(path, "w") as f:
     f.write(new_text)
 PYEOF
     if ! grep -qF "maxCount: 99" "$MUTATED_GUARD"; then
-      FAILURES+=("MUST_BLOCK loose-budget — mutation did NOT land in the guard copy — probe invalid")
+      SETUP_FAILURES+=("MUST_BLOCK loose-budget — mutation did NOT land in the guard copy — probe invalid")
       log MUST_BLOCK "FAIL — loose-budget — mutation did not land"
     else
       set +e
@@ -1706,15 +1718,15 @@ fi
 CSS_SEED_DIR="src/components/probe-css-declaration-seed"
 if [ -e "$CLONE/$CSS_SEED_DIR" ] || grep -rqF "zqcssprobe" "$CLONE/src"; then
   echo "probe: PASS D seed path or nonce already exists in the clone's sources — not a subject this probe controls. Refusing to run the PASS D cases." >&2
-  exit 1
+  exit 2
 fi
 
 # P1 — the real string, on the clean baseline the probe already built.
 MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 if [ -z "$BASELINE_COUNT" ]; then
-  FAILURES+=("MUST_PASS css P1 — no baseline build to read")
+  SETUP_FAILURES+=("MUST_PASS css P1 — no baseline build to read")
 elif ! grep -qF 'style: "touch-action:none;user-select:none"' "$SCRATCH/baseline-index.cjs"; then
-  FAILURES+=("MUST_PASS css P1 — the real reorderable-list style string is not in the baseline bundle in the \`style:\` position — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS css P1 — the real reorderable-list style string is not in the baseline bundle in the \`style:\` position — probe invalid")
 elif echo "$baseline_output" | grep -E '^  - ' | grep -qF 'touch-action:none;user-select:none'; then
   FAILURES+=("MUST_PASS css P1 — the guard named the real reorderable-list style string on the clean baseline")
   log MUST_PASS "FAIL — css P1 — real reorderable-list string named"
@@ -1772,7 +1784,7 @@ CSS_LANDED=true
 for case_desc in "${CSS_BLOCK_FORMS[@]}"; do
   IFS='|' read -r _label _value rel anchor _bundle _reason <<< "$case_desc"
   if ! grep -qF -- "$anchor" "$CLONE/$rel"; then
-    FAILURES+=("MUST_BLOCK css injection \"$anchor\" did NOT land in $rel — probe invalid")
+    SETUP_FAILURES+=("MUST_BLOCK css injection \"$anchor\" did NOT land in $rel — probe invalid")
     CSS_LANDED=false
   fi
 done
@@ -1780,7 +1792,7 @@ if [ "$CSS_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: colon-bearing words that must stay red (PASS D near-misses)")
   log INFO "building PASS D block tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_BLOCK css build — pnpm build failed on the mutated tree")
+    SETUP_FAILURES+=("MUST_BLOCK css build — pnpm build failed on the mutated tree")
     MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + ${#CSS_BLOCK_FORMS[@]}))
   else
     set +e
@@ -1791,7 +1803,7 @@ if [ "$CSS_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
       IFS='|' read -r label value _rel _anchor bundle_anchor reason <<< "$case_desc"
       MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 1))
       if ! grep -qF -- "$bundle_anchor" "$CLONE/dist/index.cjs"; then
-        FAILURES+=("MUST_BLOCK css $label — \`$bundle_anchor\` never reached dist/index.cjs — probe invalid")
+        SETUP_FAILURES+=("MUST_BLOCK css $label — \`$bundle_anchor\` never reached dist/index.cjs — probe invalid")
         log MUST_BLOCK "FAIL — css $label — mutation did not reach the bundle"
       elif [ "$status" -eq 1 ] && echo "$output" | grep -A1 -F -- "— \"$value\"" | grep -qF -- "$reason"; then
         MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
@@ -1836,7 +1848,7 @@ CSS_PASS_LANDED=true
 for case_desc in "${CSS_PASS_FORMS[@]}"; do
   IFS='|' read -r label anchor <<< "$case_desc"
   if ! grep -qF -- "$anchor" "$CLONE/$CSS_SEED_DIR/probeCssDeclarationPass.ts"; then
-    FAILURES+=("MUST_PASS css $label — seeded fixture did NOT land — probe invalid")
+    SETUP_FAILURES+=("MUST_PASS css $label — seeded fixture did NOT land — probe invalid")
     CSS_PASS_LANDED=false
   fi
 done
@@ -1844,7 +1856,7 @@ if [ "$CSS_PASS_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: CSS declaration lists in the four style positions")
   log INFO "building PASS D pass tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_PASS css build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_PASS css build — pnpm build failed")
   else
     set +e
     output="$(run_guard 2>&1)"
@@ -1855,7 +1867,7 @@ if [ "$CSS_PASS_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
       IFS='|' read -r label anchor <<< "$case_desc"
       value="$(printf '%s' "$anchor" | sed -E 's/.*"([^"]*)"\)?$/\1/')"
       if ! grep -qF -- "$anchor" "$CLONE/dist/index.cjs"; then
-        FAILURES+=("MUST_PASS css $label — \`$anchor\` never reached dist/index.cjs in that form — probe invalid")
+        SETUP_FAILURES+=("MUST_PASS css $label — \`$anchor\` never reached dist/index.cjs in that form — probe invalid")
         log MUST_PASS "FAIL — css $label — mutation did not reach the bundle"
       elif echo "$output" | grep -E '^  - ' | grep -qF -- "\"$value\""; then
         FAILURES+=("MUST_PASS css $label — guard named \"$value\"")
@@ -1874,7 +1886,7 @@ if [ "$CSS_PASS_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
     REACT_TYPES="$CLONE/node_modules/@types/react"
     mv "$REACT_TYPES" "$SCRATCH/react-types-moved"
     if [ -e "$REACT_TYPES" ]; then
-      FAILURES+=("MUST_REFUSE css domain — node_modules/@types/react still present after the move — probe invalid")
+      SETUP_FAILURES+=("MUST_REFUSE css domain — node_modules/@types/react still present after the move — probe invalid")
     else
       set +e
       output="$(run_guard 2>&1)"
@@ -1890,7 +1902,7 @@ if [ "$CSS_PASS_LANDED" = true ] && [ -n "$BASELINE_COUNT" ]; then
     fi
     mv "$SCRATCH/react-types-moved" "$REACT_TYPES"
     if [ ! -e "$REACT_TYPES/package.json" ]; then
-      FAILURES+=("MUST_REFUSE css domain — node_modules/@types/react NOT restored")
+      SETUP_FAILURES+=("MUST_REFUSE css domain — node_modules/@types/react NOT restored")
     fi
   fi
 fi
@@ -1940,7 +1952,7 @@ export function MosaicProbeHarmless({ isOpen, onActivate }: MosaicProbeHarmlessP
 MosaicProbeHarmless.displayName = "MosaicProbeHarmless";
 TSXEOF
 if ! grep -qF "MosaicProbeHarmless" "$CLONE/src/components/probe-harmless/MosaicProbeHarmless.tsx"; then
-  FAILURES+=("MUST_PASS harmless-addition — mutation did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS harmless-addition — mutation did NOT land — probe invalid")
 else
   # Wire it into the barrel so tsup actually bundles it into dist/index.cjs —
   # an unexported file proves nothing about what SHIPS.
@@ -1949,9 +1961,9 @@ else
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: add harmless component (legitimate shapes only)")
   log INFO "building harmless-addition tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_PASS harmless-addition build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_PASS harmless-addition build — pnpm build failed")
   elif [ -z "$BASELINE_COUNT" ]; then
-    FAILURES+=("MUST_PASS harmless-addition — no baseline count available to compare against (baseline build failed earlier)")
+    SETUP_FAILURES+=("MUST_PASS harmless-addition — no baseline count available to compare against (baseline build failed earlier)")
   else
     set +e
     output="$(run_guard 2>&1)"
@@ -1987,7 +1999,7 @@ MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 1))
 DECLARED_EXCEPTION_VALUE="Probedeclaredexception"
 if grep -rqF "$DECLARED_EXCEPTION_VALUE" "$CLONE/src" 2>/dev/null; then
   echo "probe: seeded value \"$DECLARED_EXCEPTION_VALUE\" ALREADY exists in the clone's sources — it would not be a subject this probe controls. Refusing to run MUST_PASS #7." >&2
-  exit 1
+  exit 2
 fi
 git -C "$CLONE" checkout --quiet -b probe-pass-declared "$BASE"
 mkdir -p "$CLONE/src/components/probe-declared-exception-seed"
@@ -2010,14 +2022,14 @@ MosaicProbeDeclaredExceptionSeed.displayName = "MosaicProbeDeclaredExceptionSeed
 SEEDEOF
 printf '\nexport { MosaicProbeDeclaredExceptionSeed } from "./components/probe-declared-exception-seed/MosaicProbeDeclaredExceptionSeed";\n' >> "$CLONE/src/index.ts"
 if ! grep -qF "allow-hardcoded-word: probe MUST_PASS declared-exception case" "$CLONE/src/components/probe-declared-exception-seed/MosaicProbeDeclaredExceptionSeed.tsx"; then
-  FAILURES+=("MUST_PASS declared-exception — seeded fixture did NOT land — probe invalid")
+  SETUP_FAILURES+=("MUST_PASS declared-exception — seeded fixture did NOT land — probe invalid")
 else
   (cd "$CLONE" && git add -A && git commit --quiet -m "probe: declared exception via // allow-hardcoded-word marker")
   log INFO "building declared-exception tree (this takes ~15-25s)..."
   if ! build_clone; then
-    FAILURES+=("MUST_PASS declared-exception build — pnpm build failed")
+    SETUP_FAILURES+=("MUST_PASS declared-exception build — pnpm build failed")
   elif ! grep -qF "$DECLARED_EXCEPTION_VALUE" "$CLONE/dist/index.cjs"; then
-    FAILURES+=("MUST_PASS declared-exception — seeded value never reached the bundle — probe invalid")
+    SETUP_FAILURES+=("MUST_PASS declared-exception — seeded value never reached the bundle — probe invalid")
   else
     set +e
     output="$(run_guard 2>&1)"
@@ -2096,7 +2108,7 @@ cp "$REPO_ROOT/scripts/docs-counts-shared.mjs" "$CLONE/scripts/docs-counts-share
 log INFO "building clean MUST_REFUSE artifact (this takes ~15-25s)..."
 if ! build_clone; then
   MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 5))
-  FAILURES+=("MUST_REFUSE setup — pnpm build failed on clean $BASE, cannot derive an artifact to mutate")
+  SETUP_FAILURES+=("MUST_REFUSE setup — pnpm build failed on clean $BASE, cannot derive an artifact to mutate")
 else
   HANDLER_MARKER="function MosaicClerkWebhookHandler("
   REAL_DIST="$CLONE/dist/index.cjs"
@@ -2104,7 +2116,7 @@ else
   cp "$REAL_DIST" "$REAL_DIST_BACKUP"
   if ! grep -qF "$HANDLER_MARKER" "$REAL_DIST"; then
     MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 5))
-    FAILURES+=("MUST_REFUSE setup — \"$HANDLER_MARKER\" not found in the built artifact — probe cannot exercise cases 4/5, refusing to guess a pass")
+    SETUP_FAILURES+=("MUST_REFUSE setup — \"$HANDLER_MARKER\" not found in the built artifact — probe cannot exercise cases 4/5, refusing to guess a pass")
   else
     # Run the guard against whatever currently sits at $REAL_DIST, restore
     # the pristine backup unconditionally afterward (even on failure), and
@@ -2125,7 +2137,7 @@ else
     MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 1))
     mv "$REAL_DIST" "$SCRATCH/moved-aside-index.cjs"
     if [ -e "$REAL_DIST" ]; then
-      FAILURES+=("MUST_REFUSE missing-artifact — mv did not remove $REAL_DIST — probe invalid")
+      SETUP_FAILURES+=("MUST_REFUSE missing-artifact — mv did not remove $REAL_DIST — probe invalid")
       log MUST_REFUSE "FAIL — missing-artifact — mv did not land"
     else
       run_guard_on_real_dist
@@ -2145,7 +2157,7 @@ else
     MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 1))
     printf '' > "$REAL_DIST"
     if [ -s "$REAL_DIST" ]; then
-      FAILURES+=("MUST_REFUSE empty-artifact — truncation did NOT land ($REAL_DIST is not empty) — probe invalid")
+      SETUP_FAILURES+=("MUST_REFUSE empty-artifact — truncation did NOT land ($REAL_DIST is not empty) — probe invalid")
       log MUST_REFUSE "FAIL — empty-artifact — mutation did not land"
     else
       run_guard_on_real_dist
@@ -2166,7 +2178,7 @@ else
     cp "$REAL_DIST_BACKUP" "$REAL_DIST"
     printf '\nvar zqUnwalkable = { children: "zqunterminated\n};\n' >> "$REAL_DIST"
     if ! grep -qF 'children: "zqunterminated' "$REAL_DIST"; then
-      FAILURES+=("MUST_REFUSE unwalkable-children — mutation did NOT land — probe invalid")
+      SETUP_FAILURES+=("MUST_REFUSE unwalkable-children — mutation did NOT land — probe invalid")
       log MUST_REFUSE "FAIL — unwalkable-children — mutation did not land"
     else
       run_guard_on_real_dist
@@ -2199,7 +2211,7 @@ else
       cp "$REAL_DIST_BACKUP" "$REAL_DIST"
       printf '\n%s\n' "$injected" >> "$REAL_DIST"
       if ! grep -qF -- "$injected" "$REAL_DIST"; then
-        FAILURES+=("MUST_REFUSE member $label — mutation did NOT land — probe invalid")
+        SETUP_FAILURES+=("MUST_REFUSE member $label — mutation did NOT land — probe invalid")
         log MUST_REFUSE "FAIL — member $label — mutation did not land"
       else
         run_guard_on_real_dist
@@ -2219,7 +2231,7 @@ else
     MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 1))
     printf '// tiny non-bundle content, no module imports at all\nconsole.log("x");\n' > "$REAL_DIST"
     if [ "$(wc -c < "$REAL_DIST")" -ge 1000 ] || grep -qF "require(" "$REAL_DIST"; then
-      FAILURES+=("MUST_REFUSE tiny-artifact — replacement did NOT land as a tiny, require()-free file — probe invalid")
+      SETUP_FAILURES+=("MUST_REFUSE tiny-artifact — replacement did NOT land as a tiny, require()-free file — probe invalid")
       log MUST_REFUSE "FAIL — tiny-artifact — mutation did not land as intended"
     else
       run_guard_on_real_dist
@@ -2260,7 +2272,7 @@ if "{" in text[idx + len(marker):]:
 sys.exit(0)
 PYEOF
     if [ "$NO_BRACE_LANDED" -ne 1 ]; then
-      FAILURES+=("MUST_REFUSE no-opening-brace — truncation did NOT land as intended (marker absent, or a brace still follows it) — probe invalid")
+      SETUP_FAILURES+=("MUST_REFUSE no-opening-brace — truncation did NOT land as intended (marker absent, or a brace still follows it) — probe invalid")
       log MUST_REFUSE "FAIL — no-opening-brace — mutation did not land as intended"
     else
       run_guard_on_real_dist
@@ -2290,7 +2302,7 @@ with open(dst, "w") as f:
     f.write(truncated)
 PYEOF
     if [ "$(tail -c 1 "$REAL_DIST")" != "{" ]; then
-      FAILURES+=("MUST_REFUSE unclosed-body — truncation did NOT land (file does not end on the opening brace) — probe invalid")
+      SETUP_FAILURES+=("MUST_REFUSE unclosed-body — truncation did NOT land (file does not end on the opening brace) — probe invalid")
       log MUST_REFUSE "FAIL — unclosed-body — mutation did not land as intended"
     else
       run_guard_on_real_dist
@@ -2348,7 +2360,7 @@ PYEOF
       if (missing.length || stale.length) console.log("not in census: [" + missing.join(" ") + "] ; not in enum: [" + stale.join(" ") + "]");
     ' "$TOKEN_CENSUS_KINDS" 2>&1)"
     if [ -n "$census_drift" ]; then
-      FAILURES+=("MUST_BLOCK token census — typescript's SyntaxKind and the probe's census disagree: $census_drift")
+      SETUP_FAILURES+=("MUST_BLOCK token census — typescript's SyntaxKind and the probe's census disagree: $census_drift")
       log MUST_BLOCK "FAIL — token census drift: $census_drift"
     else
       MUST_BLOCK_PASS=$((MUST_BLOCK_PASS + 1))
@@ -2367,7 +2379,7 @@ for i in (idx[0], idx[len(idx) // 2], idx[-1]):
 PYEOF
 )
     if [ "${#TOKEN_ANCHORS[@]}" -ne 3 ]; then
-      FAILURES+=("MUST_BLOCK/MUST_PASS token reader — fewer than 3 real \`var x = require(...)\` anchor lines in the clean bundle — probe invalid")
+      SETUP_FAILURES+=("MUST_BLOCK/MUST_PASS token reader — fewer than 3 real \`var x = require(...)\` anchor lines in the clean bundle — probe invalid")
       MUST_BLOCK_TOTAL=$((MUST_BLOCK_TOTAL + 7)); MUST_PASS_TOTAL=$((MUST_PASS_TOTAL + 5)); MUST_REFUSE_TOTAL=$((MUST_REFUSE_TOTAL + 2))
     else
       # Subjects are DERIVED, never typed: each slot's phrase is two `zq`
@@ -2385,14 +2397,14 @@ PYEOF
           rc1=0; subject_sites substring "Z${n:1}" >/dev/null || rc1=$?
           rc2=0; subject_sites substring "${n}w" >/dev/null || rc2=$?
           if [ "$rc1" -gt 1 ] || [ "$rc2" -gt 1 ]; then
-            FAILURES+=("MUST_BLOCK token reader — could not prove nonce \"$n\" absent (subject_sites exit $rc1/$rc2) — probe invalid")
+            SETUP_FAILURES+=("MUST_BLOCK token reader — could not prove nonce \"$n\" absent (subject_sites exit $rc1/$rc2) — probe invalid")
             TOK_OK=false
             break
           fi
           if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ]; then TOKW[$slot]="Z${n:1} ${n}w"; break; fi
         done
         if [ -z "${TOKW[$slot]}" ]; then
-          FAILURES+=("MUST_BLOCK token reader — word slot $slot: every nonce zqtok${slot}[a-h] already exists in the material — probe refuses (a subject it does not control proves nothing)")
+          SETUP_FAILURES+=("MUST_BLOCK token reader — word slot $slot: every nonce zqtok${slot}[a-h] already exists in the material — probe refuses (a subject it does not control proves nothing)")
           TOK_OK=false
         fi
       done
@@ -2451,7 +2463,7 @@ PYEOF
         if [ "$TOK_OK" != true ]; then continue; fi
         inject_after "$anchor" "$text"
         if ! landed "$anchor" "$first"; then
-          FAILURES+=("MUST_BLOCK token $label — mutation did NOT land after real line $anchor — probe invalid")
+          SETUP_FAILURES+=("MUST_BLOCK token $label — mutation did NOT land after real line $anchor — probe invalid")
           log MUST_BLOCK "FAIL — token $label — mutation did not land"
         else
           run_guard_on_real_dist
@@ -2479,7 +2491,7 @@ PYEOF
         first="${text%%$'\n'*}"
         inject_after "$anchor" "$text"
         if ! landed "$anchor" "$first" || ! grep -qF -- "${TOK_PASS_NEEDLE[$i]}" "$REAL_DIST"; then
-          FAILURES+=("MUST_PASS token $label — mutation did NOT land after real line $anchor — probe invalid")
+          SETUP_FAILURES+=("MUST_PASS token $label — mutation did NOT land after real line $anchor — probe invalid")
           log MUST_PASS "FAIL — token $label — mutation did not land"
         else
           run_guard_on_real_dist
@@ -2499,7 +2511,7 @@ PYEOF
       anchor="${TOKEN_ANCHORS[0]}"
       inject_after "$anchor" "var zqtokBroken = ;"
       if ! landed "$anchor" "var zqtokBroken = ;"; then
-        FAILURES+=("MUST_REFUSE unparseable bundle — mutation did NOT land — probe invalid")
+        SETUP_FAILURES+=("MUST_REFUSE unparseable bundle — mutation did NOT land — probe invalid")
         log MUST_REFUSE "FAIL — unparseable bundle — mutation did not land"
       else
         run_guard_on_real_dist
@@ -2520,7 +2532,7 @@ PYEOF
       anchor="${TOKEN_ANCHORS[1]}"
       inject_after "$anchor" "var zqtokJsx = <b>zqtokjsx</b>;"
       if ! landed "$anchor" "var zqtokJsx = <b>zqtokjsx</b>;"; then
-        FAILURES+=("MUST_REFUSE JsxText token — mutation did NOT land — probe invalid")
+        SETUP_FAILURES+=("MUST_REFUSE JsxText token — mutation did NOT land — probe invalid")
         log MUST_REFUSE "FAIL — JsxText token — mutation did not land"
       else
         run_guard_on_real_dist
@@ -2538,7 +2550,7 @@ PYEOF
       if cmp -s "$REAL_DIST" "$REAL_DIST_BACKUP"; then
         log INFO "token cases: dist/index.cjs restored byte-for-byte (cmp clean)"
       else
-        FAILURES+=("token cases — dist/index.cjs differs from its backup after restore")
+        SETUP_FAILURES+=("token cases — dist/index.cjs differs from its backup after restore")
       fi
     fi
   fi
@@ -2568,12 +2580,7 @@ else
   echo "unchanged (pre-existing diff, if any, preserved byte-for-byte)."
 fi
 
-if [ "${#FAILURES[@]}" -gt 0 ]; then
-  echo ""
-  echo "FAILURES (${#FAILURES[@]}):"
-  for f in "${FAILURES[@]}"; do echo "  - $f"; done
-  exit 1
-fi
+probe_finish
 
 echo ""
 echo "ALL TRIPOLAR CASES PASSED (MUST_BLOCK / MUST_PASS / MUST_REFUSE) — false positives: 0"
