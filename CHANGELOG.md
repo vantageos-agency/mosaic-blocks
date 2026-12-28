@@ -23,6 +23,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added — a badge or a link in the cells of `MosaicDocumentTable` (unreleased)
 
 - **`ReviewColumn`**: new optional `render(row)`, the same shape as `MosaicDataTableColumn.render`. `MosaicDocumentTable` shows what it returns in place of the accessor's text. A click on a link or a button inside such a cell does not select the row. The first visible column keeps the accessor's text, since its cell is the button that opens the row. `accessor` stays required: the criteria panel reads it.
+- **`MosaicDocumentTable`**: Tab now goes from one row's button to the next, and through the links and buttons inside the cells. Before, the grid handled Tab itself and skipped them.
 
 ### Fixed — `MosaicStepPipeline` keeps every name inside a 320 px screen (unreleased)
 
