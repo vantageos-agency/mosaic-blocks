@@ -4,7 +4,7 @@
 [![Gate: pnpm gate:local](https://img.shields.io/badge/gate-pnpm%20gate%3Alocal-blue)](docs/CONTRIBUTING.md#delivering-a-pr-with-actions-off)
 [![License: FSL-1.1-Apache-2.0](https://img.shields.io/badge/license-FSL--1.1--Apache--2.0-blue)](LICENSE)
 
-**Production-ready composed UI blocks for VantageOS products.** Built on React 19 + Tailwind v4 + `@base-ui/react`. Ships mobile-first, multi-tenant auth, OKLCH theming, and full bilingual (FR+EN) out of the box.
+**Production-ready composed UI blocks for VantageOS products.** Built on React 19 + Tailwind v4 + `@base-ui/react`. Ships mobile-first, multi-tenant auth, and OKLCH theming. Every user-facing text is a prop you supply, in any language.
 
 ---
 
@@ -31,7 +31,6 @@ This is not a headless utility library. Components are composed, styled, and pro
 | OKLCH dark mode out of the box | Yes | Manual | No | No |
 | Clerk multi-tenant auth wired in | Yes | DIY | DIY | DIY |
 | Mobile-first adaptive system (DeviceProvider) | Yes | No | No | No |
-| FR+EN bilingual locale | Yes | No | No | No |
 | React 19 / Tailwind v4 native | Yes | Partial | No | Partial |
 | Zero config (CSS tokens auto-injected) | Yes | No | No | No |
 
@@ -333,7 +332,9 @@ Adaptive components: `MosaicAdaptiveGrid`, `MosaicAdaptiveModal`, `MosaicAdaptiv
 
 ## 9. i18n
 
-mosaic-blocks ships bilingual (FR+EN) out of the box via `@vantageos/mosaic-i18n`.
+The blocks contain no text and choose no language: every label is a prop, and the required ones have no default. Pass strings from whichever i18n library your app uses.
+
+`@vantageos/mosaic-i18n` is a separate, optional package with French and English strings and a react-i18next setup. mosaic-blocks does not read it: your app looks a string up and passes it as a prop.
 
 ```bash
 pnpm add @vantageos/mosaic-i18n react-i18next i18next

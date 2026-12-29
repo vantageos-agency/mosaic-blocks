@@ -32,6 +32,16 @@
 # compile is named, never dropped. Origin: same comment.
 #   C1 tsx fence indented 4 spaces (nested list item; not a top-level fence)
 #   C2 language word that only starts with tsx   ```tsx-legacy
+#   C3 language word that only starts with ts    ```ts-legacy
+# ts fences (MUST_BLOCK, exit 1): the same contract as tsx, and a listing of an
+# exported type must match that type.
+#   T1 type error in a ```ts fence
+#   T2 type error in a ```typescript fence
+#   T3 listing without a property the exported type has
+#   T4 listing with a property the exported type does not have
+#   T5 listing showing a required property as optional
+#   T6 listing with the wrong type for a property
+#   T7 signature that differs from the exported function's
 # MUST_REFUSE (exit 2, naming the path; never exit 1, never a stack trace).
 # Origin: same comment, blocker 2.
 #   R1 --docs-root pointing at a directory that does not exist
@@ -42,7 +52,9 @@
 #   P1 the clean seed
 #   P2 a real error marked by a matching expect-error directive
 #   P3 a fence opted out with a written skip reason
-#   P4 the repository's own README.md + docs/*.md
+#   P4 the repository's own README.md + docs/*.md, every ts and tsx opener counted
+#   P5 a listing and a signature that match the exports
+#   P6 a ```ts fence opted out with a written skip reason
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -50,9 +62,22 @@ GUARD="$ROOT/scripts/check-docs-examples.mjs"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-fail=0
-pass_count=0
+# Each case has its own tree and its own process, so they run a few at a time.
+# A verdict goes to a numbered file, printed in case order at the end; a case
+# that dies without one is caught by the accounting below.
+cores="$(nproc)"
+MAX_JOBS=$((cores < 4 ? cores : 4))
+mkdir "$WORK/verdicts"
 case_count=0
+
+enqueue() { # judge case dir needle...
+  case_count=$((case_count + 1))
+  while [ "$(jobs -rp | wc -l)" -ge "$MAX_JOBS" ]; do wait -n || true; done
+  "$@" >"$WORK/verdicts/$(printf '%03d' "$case_count")" 2>&1 &
+}
+expect_block() { enqueue judge_block "$@"; }
+expect_pass() { enqueue judge_pass "$@"; }
+expect_refuse() { enqueue judge_refuse "$@"; }
 
 seed() {
   local dir="$WORK/$1"
@@ -82,6 +107,29 @@ MD
   echo "$dir"
 }
 
+# listing dir: appends an accurate ```ts listing (opener on line 19) to the fixture page.
+listing() {
+  cat >>"$1/docs/fixture.md" <<'MD'
+```ts
+import type { MosaicClerkWebhookHandlerOptions } from "@vantageos/mosaic-blocks";
+
+interface MosaicWorkspaceContext {
+  workspaceId: string | null;
+  isLoading: boolean;
+}
+
+declare function MosaicClerkWebhookHandler(
+  req: Request,
+  options: MosaicClerkWebhookHandlerOptions,
+): Promise<Response>;
+```
+MD
+  if [ "$(sed -n 19p "$1/docs/fixture.md")" != '```ts' ]; then
+    echo "PROBE SETUP FAILURE [listing]: the ts opener is not on line 19"
+    exit 2
+  fi
+}
+
 landed() { # file pattern case
   if ! grep -qF -- "$2" "$1"; then
     echo "PROBE SETUP FAILURE [$3]: mutation did not land in $1 (looked for: $2)"
@@ -96,78 +144,65 @@ run_guard() { # dir -> sets OUT, CODE
   set -e
 }
 
-expect_block() { # case dir needle...
+judge_block() { # case dir needle...
   local name="$1" dir="$2"
   shift 2
-  case_count=$((case_count + 1))
   run_guard "$dir"
   if [ "$CODE" -ne 1 ]; then
     echo "FAIL $name: expected exit 1, got $CODE"
     echo "$OUT" | sed 's/^/    /'
-    fail=1
     return
   fi
   for needle in "$@"; do
     if ! grep -qF -- "$needle" <<<"$OUT"; then
       echo "FAIL $name: exit 1 but output does not name: $needle"
       echo "$OUT" | sed 's/^/    /'
-      fail=1
       return
     fi
   done
   echo "BLOCKED $name"
-  pass_count=$((pass_count + 1))
 }
 
-expect_pass() { # case dir needle...
+judge_pass() { # case dir needle...
   local name="$1" dir="$2"
   shift 2
-  case_count=$((case_count + 1))
   run_guard "$dir"
   if [ "$CODE" -ne 0 ]; then
     echo "FAIL $name: expected exit 0, got $CODE"
     echo "$OUT" | sed 's/^/    /'
-    fail=1
     return
   fi
   for needle in "$@"; do
     if ! grep -qF -- "$needle" <<<"$OUT"; then
       echo "FAIL $name: exit 0 but output lacks: $needle"
-      fail=1
       return
     fi
   done
   echo "PASSED $name"
-  pass_count=$((pass_count + 1))
 }
 
-expect_refuse() { # case docs-root needle...
+judge_refuse() { # case docs-root needle...
   local name="$1" dir="$2"
   shift 2
-  case_count=$((case_count + 1))
   run_guard "$dir"
   if [ "$CODE" -ne 2 ]; then
     echo "FAIL $name: expected exit 2, got $CODE"
     echo "$OUT" | sed 's/^/    /'
-    fail=1
     return
   fi
   if grep -qE '^\s+at |node:internal' <<<"$OUT"; then
     echo "FAIL $name: exit 2 but output carries a stack trace"
     echo "$OUT" | sed 's/^/    /'
-    fail=1
     return
   fi
   for needle in "$@"; do
     if ! grep -qF -- "$needle" <<<"$OUT"; then
       echo "FAIL $name: exit 2 but output does not name: $needle"
       echo "$OUT" | sed 's/^/    /'
-      fail=1
       return
     fi
   done
   echo "REFUSED $name"
-  pass_count=$((pass_count + 1))
 }
 
 # inject_error dir: a type error on line 5 of the seeded fixture page, inside the fence
@@ -280,6 +315,48 @@ sed -i '3s|^```tsx$|```tsx-legacy|' "$d/docs/fixture.md"
 landed "$d/docs/fixture.md" '```tsx-legacy' C2
 expect_block "C2 language word tsx-legacy" "$d" "docs/fixture.md:3" "not compiled"
 
+d="$(seed c3)"; listing "$d"
+sed -i '19s|^```ts$|```ts-legacy|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '```ts-legacy' C3
+expect_block "C3 language word ts-legacy" "$d" "docs/fixture.md:19" "not compiled"
+
+# ── MUST_BLOCK: ts fences ─────────────────────────────────────────────────────
+d="$(seed t1)"; listing "$d"
+sed -i '19a const __probe: number = "not a number";' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" 'const __probe: number' T1
+expect_block "T1 type error in a ts fence" "$d" "CHECKED docs/fixture.md:19 1 error(s)" "docs/fixture.md:20:" "TS2322"
+
+d="$(seed t2)"; listing "$d"
+sed -i -e '19s|^```ts$|```typescript|' -e '19a const __probe: number = "not a number";' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '```typescript' T2
+landed "$d/docs/fixture.md" 'const __probe: number' T2
+expect_block "T2 type error in a typescript fence" "$d" "CHECKED docs/fixture.md:19 1 error(s)" "docs/fixture.md:20:" "TS2322"
+
+d="$(seed t3)"; listing "$d"
+sed -i '/^  isLoading: boolean;$/d' "$d/docs/fixture.md"
+if grep -qF 'isLoading' "$d/docs/fixture.md"; then echo "PROBE SETUP FAILURE [T3]: isLoading still present"; exit 2; fi
+expect_block "T3 listing omits a property" "$d" "docs/fixture.md:22:" "MosaicWorkspaceContext.isLoading is missing"
+
+d="$(seed t4)"; listing "$d"
+sed -i 's|^  isLoading: boolean;$|&\n  extraProbe?: string;|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" 'extraProbe?: string;' T4
+expect_block "T4 listing adds a property" "$d" "docs/fixture.md:25:" "MosaicWorkspaceContext.extraProbe does not exist"
+
+d="$(seed t5)"; listing "$d"
+sed -i 's|^  isLoading: boolean;$|  isLoading?: boolean;|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" 'isLoading?: boolean;' T5
+expect_block "T5 listing shows a required property as optional" "$d" "docs/fixture.md:24:" "MosaicWorkspaceContext.isLoading is required"
+
+d="$(seed t6)"; listing "$d"
+sed -i 's|^  isLoading: boolean;$|  isLoading: string;|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" 'isLoading: string;' T6
+expect_block "T6 listing gives the wrong type" "$d" "docs/fixture.md:24:" "MosaicWorkspaceContext.isLoading is boolean"
+
+d="$(seed t7)"; listing "$d"
+sed -i 's|^): Promise<Response>;$|): Promise<string>;|' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" '): Promise<string>;' T7
+expect_block "T7 signature differs from the export" "$d" "docs/fixture.md:27:" "MosaicClerkWebhookHandler does not match"
+
 # ── MUST_REFUSE (origin: Eta, PR #219 comment 7555756119, blocker 2) ─────────
 expect_refuse "R1 --docs-root does not exist" "$WORK/nonexistent-root" "$WORK/nonexistent-root"
 
@@ -314,15 +391,25 @@ sed -i 's|^import { MosaicAdaptiveModal }|// docs-typecheck: skip — probe: del
 landed "$d/docs/fixture.md" 'skip — probe: deliberately partial example' P3
 expect_pass "P3 skip with reason" "$d" "SKIPPED docs/fixture.md:3 — probe: deliberately partial example"
 
-expect_pass "P4 repository docs" "$ROOT" "TOTAL: fences="
+# The count comes from grep, not from the guard: a language it stopped reading shows here.
+openers="$(cat "$ROOT/README.md" "$ROOT"/docs/*.md | grep -cE '^ {0,3}(```|~~~) *(tsx?|typescript)([^A-Za-z-]|$)')"
+expect_pass "P4 repository docs" "$ROOT" "TOTAL: fences=$openers "
 
+d="$(seed p5)"; listing "$d"
+expect_pass "P5 accurate listing" "$d" "CHECKED docs/fixture.md:19 0 error(s)" "TOTAL: fences=3 "
+
+d="$(seed p6)"; listing "$d"
+sed -i '19a // docs-typecheck: skip — probe: deliberately partial listing' "$d/docs/fixture.md"
+landed "$d/docs/fixture.md" 'skip — probe: deliberately partial listing' P6
+expect_pass "P6 ts skip with reason" "$d" "SKIPPED docs/fixture.md:19 — probe: deliberately partial listing"
+
+wait
 echo ""
-if [ "$fail" -ne 0 ]; then
-  echo "probe-docs-examples-typecheck: FAIL"
-  exit 1
-fi
+cat "$WORK"/verdicts/*
+pass_count="$(cat "$WORK"/verdicts/* | grep -cE '^(BLOCKED|PASSED|REFUSED) ' || true)"
+echo ""
 if [ "$pass_count" -ne "$case_count" ]; then
-  echo "probe-docs-examples-typecheck: FAIL (case accounting: $pass_count/$case_count)"
+  echo "probe-docs-examples-typecheck: FAIL ($pass_count/$case_count cases)"
   exit 1
 fi
 echo "probe-docs-examples-typecheck: OK ($pass_count/$case_count cases)"
